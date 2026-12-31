@@ -1,0 +1,252 @@
+"use client";
+
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { createPortal } from "react-dom";
+import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ArrowUpRight,
+  Check,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+} from "lucide-react";
+import { StudyProvider, useStudy } from "@/context/StudyContext";
+import { acquireBodyScrollLock } from "@/lib/body-scroll-lock";
+import { TopNav } from "@/components/layout/TopNav";
+import { MobileDock } from "@/components/layout/MobileDock";
+import { SettingsModal } from "@/components/settings/SettingsModal";
+import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
+import { OverviewModule } from "@/components/modules/OverviewModule";
+import { ScheduleModule } from "@/components/modules/ScheduleModule";
+import { SubjectsModule } from "@/components/modules/SubjectsModule";
+import { ReviewsModule } from "@/components/modules/ReviewsModule";
+import { StudioModule } from "@/components/modules/StudioModule";
+import { PerformanceModule } from "@/components/modules/PerformanceModule";
+import type { ModuleId } from "@/lib/storage";
+
+const emptySubscribe = () => () => {};
+
+function renderSandboxModule(moduleId: ModuleId) {
+  switch (moduleId) {
+    case "overview":
+      return <OverviewModule />;
+    case "schedule":
+      return <ScheduleModule />;
+    case "subjects":
+      return <SubjectsModule />;
+    case "reviews":
+      return <ReviewsModule />;
+    case "studio":
+      return <StudioModule />;
+    case "performance":
+      return <PerformanceModule />;
+  }
+}
+
+function SandboxWorkspace() {
+  const { activeModule, isSettingsOpen, isTutorialOpen, resetSandbox } =
+    useStudy();
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [justReset, setJustReset] = useState(false);
+  const resetTimerRef = useRef<number | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  useEffect(() => {
+    return () => {
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const releaseScroll = acquireBodyScrollLock();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !isSettingsOpen && !isTutorialOpen) {
+        setIsFullscreen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      releaseScroll();
+    };
+  }, [isFullscreen, isSettingsOpen, isTutorialOpen]);
+
+  useEffect(() => {
+    if (viewportRef.current) {
+      viewportRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, [activeModule]);
+
+  const handleReset = () => {
+    resetSandbox();
+    setJustReset(true);
+    if (resetTimerRef.current !== null) {
+      window.clearTimeout(resetTimerRef.current);
+    }
+    resetTimerRef.current = window.setTimeout(() => {
+      setJustReset(false);
+    }, 2200);
+  };
+
+  const sandboxFrame = (
+    <div
+      className={[
+        "glass-surface flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.08]",
+        isFullscreen
+          ? "h-full w-full rounded-none sm:rounded-3xl bg-[var(--bg-canvas)]"
+          : "w-full rounded-3xl",
+      ].join(" ")}
+    >
+      {/* Slim frosted chrome bar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-black/[0.08] bg-white/70 px-3.5 py-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B0D14]/80 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
+              aria-hidden="true"
+            />
+            <span>Simulador interativo</span>
+          </span>
+          <span className="hidden truncate text-xs text-[var(--text-secondary)] md:inline">
+            Teste todos os 6 módulos sem criar conta
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            {justReset ? (
+              <>
+                <Check
+                  className="h-3.5 w-3.5 text-emerald-500 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>Demo restaurada</span>
+              </>
+            ) : (
+              <>
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Resetar demo</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsFullscreen((prev) => !prev)}
+            aria-label={
+              isFullscreen ? "Fechar tela cheia" : "Abrir simulador em tela cheia"
+            }
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            {isFullscreen ? (
+              <>
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Fechar tela cheia</span>
+              </>
+            ) : (
+              <>
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Tela cheia</span>
+              </>
+            )}
+          </button>
+
+          <Link
+            href="/app"
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
+          >
+            <span>Abrir app grátis</span>
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Scrollable interactive workspace viewport */}
+      <div
+        ref={viewportRef}
+        className={[
+          "relative overflow-y-auto overscroll-contain bg-[var(--bg-canvas)]/75",
+          isFullscreen ? "min-h-0 flex-1" : "h-[640px] sm:h-[720px]",
+        ].join(" ")}
+      >
+        <div className="pt-3">
+          <TopNav />
+        </div>
+
+        <div className="mx-auto w-full max-w-6xl px-3.5 pb-12 pt-6 sm:px-6 lg:pb-10">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={activeModule}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {renderSandboxModule(activeModule)}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <MobileDock />
+      </div>
+
+      <SettingsModal />
+      <QuickTutorialModal />
+    </div>
+  );
+
+  if (isFullscreen && isClient) {
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          className="h-[640px] w-full rounded-3xl border border-dashed border-black/[0.10] dark:border-white/[0.10] sm:h-[720px]"
+        />
+        {createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Simulador interativo em tela cheia"
+            className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-0 backdrop-blur-md dark:bg-black/80 sm:p-4"
+          >
+            {sandboxFrame}
+          </div>,
+          document.body
+        )}
+      </>
+    );
+  }
+
+  return sandboxFrame;
+}
+
+export function InteractiveSandbox() {
+  return (
+    <StudyProvider isSandbox>
+      <SandboxWorkspace />
+    </StudyProvider>
+  );
+}
