@@ -1,95 +1,51 @@
-# Spec: Creative Study (Next.js App Router)
+# Spec: Creative Study (v2 Clean Architecture, 100% Free, Creative Life Visual Parity)
 
 Date: 2026-12-31
 Status: Approved for implementation
-Reference Visual Family: Creative Life (Obsidian Dark + Light Mode, Linear/Figma restraint)
 
-## 1. Product Goal
+## 1. Architecture, Stack & Zero Paywall
+- **Stack:** Next.js App Router (`src/`, `@/*`), strict TypeScript, Tailwind CSS v4, Lucide React, Framer Motion, Supabase (`@supabase/supabase-js`, Auth + Postgres + RLS), ready for Vercel deploy.
+- **100% Free:** Zero paid tiers, zero Pro/Premium badges, zero Stripe/Checkout/paywall, zero usage limits.
+- **Repo structure:** `src/app`, `src/components`, `src/context`, `src/lib`, `supabase/migrations/0001_creative_study_schema.sql`, `.env.example`, `README.md`.
 
-Build **Creative Study**, a 100% free study organization system in Next.js (App Router, TypeScript, Tailwind CSS v4, Framer Motion, Lucide React) sharing the exact visual DNA of **Creative Life**, with zero paywalls, zero AI cliches, zero sidebars, and a decoupled storage architecture ready for Supabase Auth + Postgres in v2.
+## 2. Visual Identity (100% Creative Life Parity)
+- **Obsidian Dark (`#050507` / `#08090F` / `#0B0D14`):** Fixed diffuse purple/indigo ambient lighting (`rgba(88, 28, 135, 0.22)` & `rgba(49, 46, 129, 0.16)`) + subtle interactive dot matrix (`rgba(255, 255, 255, 0.05)`).
+- **Light Mode:** Clean `#F6F7FB` canvas, translucent white surfaces, `#E4E6EF` subtle borders.
+- **Real Frosted Glass (`.glass-surface` & `.app-modal-surface`):**
+  - Cards & TopNav: `bg-[#0E101A]/62`, `backdrop-blur-2xl`, subtle top-to-bottom white gradient, `border-white/[0.10]`, `inset 0 1px 0 rgba(255,255,255,0.08)`.
+  - Internal sub-cards/inputs: `bg-white/[0.03]` + `border-white/[0.08]` (zero flat black boxes).
+  - Modals: `bg-[#0E101A]/75 backdrop-blur-2xl border-white/[0.12] rounded-3xl` over `bg-[#05050B]/60 backdrop-blur-md`; fixed header/footer, middle-only scroll, `noValidate` + inline validation on all forms.
+  - Popovers/dropdowns: dense `bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-xl border-white/[0.10] shadow-xl z-50`.
+- **Unique Accent `#BEF264` (hover `#D9F99D`, text `#050507`), flat, ZERO neon glow (`shadow-none`).**
+  - Solid `#BEF264` ONLY on the screen's primary action CTA and active main tab in `TopNav` / `MobileDock`.
+  - Secondary selected controls use elevated neutral (`bg-white/[0.12] text-white border-white/[0.15]` dark / crisp light equivalent).
+- **Absolute Prohibitions:** Zero sidebar, zero neon glow, zero olive/mossy disabled buttons (`disabled:opacity-40 disabled:cursor-not-allowed`), zero `Sparkles` icon or star emojis, zero uppercase label spam, zero browser native tooltips.
 
-## 2. Visual System & Hard Constraints
+## 3. Navigation (5 Modules)
+- **Desktop `TopNav`:** Floating frosted glass capsule: left `BrandLogo` (`Creative Study` with `#BEF264` glyph), center 5 pill tabs (`Início`, `Cronograma`, `Matérias`, `Estúdio`, `Desempenho`), right streak pill (`X dias`), Dark/Light theme toggle, `<UserAvatar />` (`referrerPolicy="no-referrer"`) opening dense profile menu (`Configurações`, `Tutorial rápido`, optional cloud sync/auth, `Voltar à landing`).
+- **Mobile `MobileDock`:** Fixed bottom frosted-glass dock with the 5 modules.
 
-- **Themes:**
-  - Obsidian Dark default (`#050507` canvas, `#0B0D14` elevated surfaces, subtle dot matrix canvas `InteractiveBackground`, discreet purple atmosphere)
-  - Full Light Mode (`#F6F7FB` canvas, high-contrast slate typography, `#65A30D` / `#3F6212` lime adaptations where needed on light surfaces)
-  - Instant Sol/Lua theme toggle persisted in `localStorage` (`creative-study:theme`) with anti-flash inline `<script>` in `layout.tsx`.
-- **Primary Accent & Strict Hierarchy:**
-  - Solid lime `#BEF264` with dark `#09090B` text ONLY on:
-    1. Primary action button of the active view/modal (e.g., `+ Nova matéria`, `Iniciar foco`, `Começar grátis`)
-    2. Active main navigation tab in `TopNav` and `MobileDock`.
-  - Secondary selected controls (sub-tabs, filters, Pomodoro mode selectors, segmented choices) MUST use elevated neutral styling:
-    - Dark: `bg-white/[0.12] text-white border-white/[0.15]`
-    - Light: `bg-slate-900/[0.08] text-slate-950 border-slate-900/[0.14]`
-- **Surfaces, Inputs, Modals, Popovers:**
-  - Translucent cards: `rounded-3xl`, `border-black/[0.08] dark:border-white/[0.08]`, `backdrop-blur-xl`.
-  - Inputs: `rounded-xl`, `bg-white/75 dark:bg-white/[0.03]`, thin focus ring (`ring-1`, no thick neon borders).
-  - Buttons and pills: `rounded-full`.
-  - Modals (`GlassModal`): fixed header and footer, scroll only in body, `noValidate` on every `<form>` with custom inline validation messages.
-  - Popovers/dropdowns: dense background (`bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-xl shadow-xl z-50`).
-- **Absolute Prohibitions:**
-  - Zero neon glow shadows on buttons or modals.
-  - Zero dark/mossy disabled buttons (keep clean base styling + `opacity-40 cursor-not-allowed`).
-  - Zero sparkle icons (`Sparkles` from `lucide-react` or star emojis).
-  - Zero paid plans, "Pro" badges, paywalls, or "Desbloquear IA" banners.
-  - Zero exaggerated uppercase label spam.
-  - Zero heavy boxes nested inside heavy boxes.
-  - Zero left sidebar.
-  - Avatar images MUST use `referrerPolicy="no-referrer"`.
+## 4. Landing Page (`/`)
+- 100% free positioning, zero pricing/Pro/credit-card copy.
+- Floating frosted navbar + Hero (Line 1 white `Pare de adivinhar o que estudar.`, Line 2 italic lime `Monte sua semana em 1 clique.`, primary `#BEF264` `Começar gratuitamente`, live preview card).
+- Interactive in-memory simulator (`#simulador`) running the real 5-module app.
+- 3 concise sections: `Como funciona em 3 passos`, `Os 4 pilares`, and closing `"100% gratuito, sem pegadinhas"` CTA block.
 
-## 3. Navigation & Routes
+## 5. Modules & Core Engines
+1. **Início (`OverviewModule`):** `"O que estudar hoje"` (Concluir + Estudar agora -> Estúdio), `Progresso da semana` (`ProgressRing` + studied vs weekly goal), `Próximas provas & revisões` (exam countdown + 1/7/30d spaced reviews), and 365-day `Heatmap de constância` (100% desktop width, auto-painted by completed sessions).
+2. **Cronograma (`ScheduleModule` — `Plano Semanal` | `Grade de Aulas`):**
+   - **Auto Engine (`src/lib/schedule-generator.ts`):** Difficulty weights `muito_facil: 1`, `facil: 2`, `medio: 3`, `dificil: 4`, `muito_dificil: 5` + `+2` weight bonus if subject has exam in next 7 days; interleaves subjects; alternates `Teoria` -> `Questões` -> `Revisão` using subject topics (or `Módulo 1, 2...`); auto-injects 1/7/30d spaced reviews from completed topics.
+   - **Actions:** `Otimizar Pendentes` (solid `#BEF264`, preserves 100% completed blocks), `Avançar Semana`, `+ Novo bloco`, `Disponibilidade`.
+   - **Single clean filter line** + **Block `...` menu:** `Marcar concluído`, `Destacar para hoje`, `Marcar como atrasado`, `Mover para...`, `Editar`, `Excluir`.
+   - **Grade de Aulas:** Modal allowing multi-day checkbox selection at once (e.g., `Seg` + `Qua` `14:00-16:00`), room, and professor.
+3. **Matérias (`SubjectsModule`):** Name, color, difficulty (`Muito Fácil`..`Muito Difícil` in `rounded-full` pills), weekly load/goal. Inside each subject: 3 clean internal tabs (`Tópicos / Módulos` with 1/7/30d review trigger, `Provas e Trabalhos` with date + weight, `Caderno de Erros`).
+4. **Estúdio (`StudioModule`):** `Pomodoro 25/5`, `Deep Study 50/10`, `Personalizado`; linked to Matéria + Tópico + Tipo + optional schedule block; auto-saves session to history & Heatmap + prompts to mark linked schedule block done; Web Audio API ambient sound (`Silêncio`, `Ruído Marrom`, `Chuva leve`).
+5. **Desempenho (`PerformanceModule`):** Total focused hours, Planned vs Actual hours per subject, weekly completion rate, and quick question/mock-exam logger (`acertos / total` per subject).
+6. **Configurações (`SettingsModal` — `Rotina` | `Sistema`):**
+   - `Rotina`: Profile (`Universitário`, `Concurseiro`, `Vestibulando`, `Outro`), active weekdays (`D S T Q Q S S`), available hours per day in 30-min increments with live weekly total.
+   - `Sistema`: Default Pomodoro, Theme (Escuro/Claro), Cloud Sync status, validated JSON Backup Export/Import, Reset workspace.
 
-- `/` (Landing Page): 100% free public landing page:
-  - Floating navbar: Creative Study logo, anchor links (`Simulador`, `Recursos`), theme toggle, `Entrar`, `Começar grátis`.
-  - Direct editorial hero + CTA to enter `/app` immediately + secondary CTA scrolling to `#simulador`.
-  - Real in-memory **Interactive Simulator** (`#simulador`) running the actual 6-module app workspace with default profile `"Creativo"` (`"CR"`), reset button, fullscreen mode, and CTA to open the real app.
-  - Clean Bento Grid (`#recursos`) showcasing the 6 study pillars.
-  - Minimal editorial footer.
-- `/app` (App Mode): Full local-first Creative Study workspace persisted via `src/lib/storage/`:
-  - Floating `TopNav`: left logo, center 6 pill tabs (`Início`, `Cronograma`, `Matérias`, `Revisões`, `Estúdio`, `Desempenho`), right study streak pill (`X dias`), theme toggle, profile menu (`UserAvatar` + dense dropdown with `Configurações` and `Tutorial rápido` + `Voltar à landing`).
-  - Mobile: compact `TopNav` + clean `MobileDock` at bottom for one-handed use.
-
-## 4. Data & Storage Architecture (`src/lib/storage/`)
-
-Decoupled repository pattern (`CreativeStudyRepository`) backed by `LocalStorageRepository` in v1 (`creative-study:state:v1`), cleanly swappable for Supabase Auth + Postgres in v2 without refactoring UI components:
-- `profile`: `name`, `studentType` (`universitario` | `concurseiro` | `vestibulando` | `livre`), `avatarUrl`, `dailyGoalHours` (per weekday 0..6), `pomodoro` (`focusMin`, `shortBreakMin`, `longBreakMin`), `reviewModel` (`classic` | `custom`, `customIntervals: number[]`).
-- `subjects`: `id`, `name`, `color`, `topics: { id, title, completed }[]`.
-- `studyBlocks`: `id`, `dayOfWeek` (0=Seg..6=Dom), `subjectId`, `type` (`teoria` | `questoes` | `revisao`), `durationMin`, `topic`, `completed`, `completedAt`.
-- `classCourses`: `id`, `name`, `professor`, `room`, `color`, `slots: { dayOfWeek, startTime, endTime }[]`.
-- `calendarEvents`: `id`, `title`, `date` (YYYY-MM-DD), `kind` (`prova` | `entrega` | `simulado`), `subjectId`, `notes`.
-- `reviews`: `id`, `subjectId`, `topic`, `dueDate` (YYYY-MM-DD), `intervalIndex`, `intervals`, `completedCount`, `lastReviewedAt`.
-- `flashcards`: `id`, `subjectId`, `deck`, `front`, `back`, `dueDate`, `intervalDays`, `ease`, `reps`.
-- `studySessions`: `id`, `date` (YYYY-MM-DD), `subjectId`, `type`, `durationMin`, `topic`, `completedAt`.
-- `questionLogs`: `id`, `date` (YYYY-MM-DD), `subjectId`, `correct`, `total`, `topic`.
-
-## 5. The 6 Functional Modules
-
-1. **Início (`OverviewModule`)**:
-   - Dynamic time-of-day greeting + PT-BR formatted date + streak pill.
-   - 4 glass KPI cards: `Horas líquidas (semana)`, `Blocos de hoje`, `Próxima prova`, `Revisões pendentes`.
-   - Interactive sections: `Estudar hoje` (direct check + `Focar` deep-link into Studio), `Progresso nas matérias`, `Próximas provas`.
-2. **Cronograma (`ScheduleModule`)**:
-   - 3 neutral sub-tabs: `Plano Semanal` | `Grade de Aulas` | `Calendário`.
-   - Weekly Plan: Mon-Sun blocks with subject, type (`Teoria`, `Questões`, `Revisão`), duration, check toggle, clean actions popover, weekly distribution chart.
-   - Class Timetable: visual weekly grid (hours x weekdays) + registered disciplines list (professor, room, color, multi-day slots, add/edit/delete).
-   - Calendar: interactive monthly grid for exams, assignments, mock tests.
-3. **Matérias (`SubjectsModule`)**:
-   - Quick creation (`+ Nova matéria`), color picker, topic checklist with mastery/completion toggle, automatic progress bar per subject, delete/edit.
-4. **Revisões (`ReviewsModule`)**:
-   - 2 neutral sub-tabs: `Fila de Revisões` | `Flashcards`.
-   - Review Queue: `Atrasadas`, `Hoje`, `Próximas`; configurable model (`Clássico 1/7/30/90` or custom intervals); manual scheduling; 1-click completion advancing to next interval.
-   - Flashcards: 100% unlocked; create/edit/delete cards/decks by subject; study session modal with animated 3D flip and 4-level SM-2 rating (`Errei`, `Difícil`, `Bom`, `Fácil`).
-5. **Estúdio (`StudioModule`)**:
-   - Neutral mode pills (`Foco 25m`, `Pausa Curta 5m`, `Pausa Longa 15m`, `Livre`), subject selector, type selector (`Teoria`, `Questões`, `Revisão`), optional topic input.
-   - Circular SVG timer with `Iniciar` / `Pausar` / `Resetar` / `Concluir sessão`.
-   - On completion: automatically records net study minutes into `studySessions` and offers 1-click spaced review scheduling.
-6. **Desempenho (`PerformanceModule`)**:
-   - KPIs: streak consistency, cumulative net hours, question accuracy rate + quick modal to record `acertos/total` per subject.
-   - **365-day Annual Consistency Heatmap** fitting 100% card width on desktop (`lg+`) with zero horizontal scrollbar.
-   - Net hours distribution per subject.
-
-## 6. Settings, Tutorial & Verification
-
-- **Settings Modal**: Profile (name, student type), daily hours goal per weekday, Pomodoro defaults, spaced repetition preset, Export/Import JSON backup (validated), Reset data.
-- **Quick Tutorial Modal**: Concise visual walkthrough of the 6 modules.
-- **Acceptance Gates**: `npx tsc --noEmit`, `npm run lint`, `npm run build` all pass with exit code 0; `critic` audit passes on contrast, alignment, color hierarchy, and zero AI cliches.
+## 6. Verification & Security Gates
+- `critic`: visual parity vs Creative Life, translucency & readability in Dark and Light modes, zero prohibited patterns, 1 clean filter row.
+- `security-reviewer`: Supabase Auth + RLS policies, client secret hygiene, input/backup JSON sanitization, XSS/CSP checks.
+- `/verify-before-done`: `npx tsc --noEmit`, `npm run lint`, `npm run build` all PASS.

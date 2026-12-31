@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { sanitizeHttpsUrl } from "@/lib/storage/local-storage-repo";
 
 export type UserAvatarSize = "xs" | "sm" | "nav" | "md" | "lg";
 
@@ -38,7 +39,7 @@ export function UserAvatar({
   className = "",
 }: UserAvatarProps) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const cleanUrl = avatarUrl?.trim() || null;
+  const cleanUrl = sanitizeHttpsUrl(avatarUrl);
   const showImage = Boolean(cleanUrl && failedUrl !== cleanUrl);
   const initials = getUserAvatarInitials(name);
 

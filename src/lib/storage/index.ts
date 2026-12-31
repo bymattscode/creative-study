@@ -7,4 +7,5 @@ export const studyRepository: CreativeStudyRepository =
 export * from "./types";
 export * from "./repository";
 export * from "./demo-data";
+export * from "./supabase-sync";
 export { parseBackupJson, STORAGE_KEY } from "./local-storage-repo";

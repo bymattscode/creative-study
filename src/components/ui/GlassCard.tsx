@@ -24,10 +24,10 @@ export function GlassCard({
   return (
     <div
       className={[
-        "glass-surface rounded-3xl border border-black/[0.08] dark:border-white/[0.08] backdrop-blur-xl",
+        "glass-surface rounded-3xl",
         PADDING_CLASSES[padding],
         interactive
-          ? "transition-colors duration-200 hover:border-black/[0.16] dark:hover:border-white/[0.16]"
+          ? "transition-colors duration-200 hover:border-black/[0.16] dark:hover:border-white/[0.18]"
           : "",
         className,
       ]

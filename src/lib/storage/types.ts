@@ -2,7 +2,6 @@ export type ModuleId =
   | "overview"
   | "schedule"
   | "subjects"
-  | "reviews"
   | "studio"
   | "performance";
 
@@ -17,7 +16,6 @@ export const MODULE_ORDER: ModuleId[] = [
   "overview",
   "schedule",
   "subjects",
-  "reviews",
   "studio",
   "performance",
 ];
@@ -27,37 +25,31 @@ export const MODULE_METADATA: Record<ModuleId, ModuleMeta> = {
     id: "overview",
     label: "Início",
     shortLabel: "Início",
-    description: "Painel diário com metas, blocos de hoje e próximas provas.",
+    description: "Blocos de hoje, progresso da semana, provas e constância.",
   },
   schedule: {
     id: "schedule",
     label: "Cronograma",
     shortLabel: "Agenda",
-    description: "Plano semanal, grade de aulas e calendário mensal.",
+    description: "Plano semanal automático por dificuldade e grade de aulas.",
   },
   subjects: {
     id: "subjects",
     label: "Matérias",
     shortLabel: "Matérias",
-    description: "Disciplinas, tópicos de domínio e progresso automático.",
-  },
-  reviews: {
-    id: "reviews",
-    label: "Revisões",
-    shortLabel: "Revisões",
-    description: "Fila de revisão espaçada e flashcards com estudo ativo.",
+    description: "Disciplinas, tópicos, provas e caderno de erros.",
   },
   studio: {
     id: "studio",
     label: "Estúdio",
     shortLabel: "Estúdio",
-    description: "Pomodoro focado com registro automático de horas líquidas.",
+    description: "Pomodoro e Deep Study com som ambiente e registro automático.",
   },
   performance: {
     id: "performance",
     label: "Desempenho",
     shortLabel: "Dados",
-    description: "Consistência anual, taxa de acerto e distribuição por matéria.",
+    description: "Planejado vs. realizado, horas focadas e taxa de acerto.",
   },
 };
 
@@ -65,13 +57,44 @@ export type StudentType =
   | "universitario"
   | "concurseiro"
   | "vestibulando"
-  | "livre";
+  | "outro";
 
 export const STUDENT_TYPE_LABELS: Record<StudentType, string> = {
   universitario: "Universitário",
   concurseiro: "Concurseiro",
   vestibulando: "Vestibulando",
-  livre: "Livre",
+  outro: "Outro",
+};
+
+export type SubjectDifficulty =
+  | "muito_facil"
+  | "facil"
+  | "medio"
+  | "dificil"
+  | "muito_dificil";
+
+export const SUBJECT_DIFFICULTY_ORDER: SubjectDifficulty[] = [
+  "muito_facil",
+  "facil",
+  "medio",
+  "dificil",
+  "muito_dificil",
+];
+
+export const DIFFICULTY_WEIGHTS: Record<SubjectDifficulty, number> = {
+  muito_facil: 1,
+  facil: 2,
+  medio: 3,
+  dificil: 4,
+  muito_dificil: 5,
+};
+
+export const DIFFICULTY_LABELS: Record<SubjectDifficulty, string> = {
+  muito_facil: "Muito Fácil",
+  facil: "Fácil",
+  medio: "Médio",
+  dificil: "Difícil",
+  muito_dificil: "Muito Difícil",
 };
 
 export type StudyBlockType = "teoria" | "questoes" | "revisao";
@@ -82,17 +105,15 @@ export const STUDY_BLOCK_TYPE_LABELS: Record<StudyBlockType, string> = {
   revisao: "Revisão",
 };
 
-export type CalendarEventKind = "prova" | "entrega" | "simulado";
+export type ExamKind = "prova" | "trabalho" | "simulado";
 
-export const CALENDAR_EVENT_KIND_LABELS: Record<CalendarEventKind, string> = {
+export const EXAM_KIND_LABELS: Record<ExamKind, string> = {
   prova: "Prova",
-  entrega: "Entrega",
+  trabalho: "Trabalho",
   simulado: "Simulado",
 };
 
-export type ReviewModelMode = "classic" | "custom";
-
-export const CLASSIC_REVIEW_INTERVALS = [1, 7, 30, 90] as const;
+export const SPACED_REVIEW_INTERVALS = [1, 7, 30] as const;
 
 export const SUBJECT_COLORS = [
   { id: "lime", hex: "#A3E635", label: "Lima" },
@@ -115,24 +136,50 @@ export interface UserProfile {
   name: string;
   studentType: StudentType;
   avatarUrl?: string | null;
-  /** Daily goal hours for Mon (0) through Sun (6) */
+  /** Active study weekdays: index 0 = Seg ... 6 = Dom */
+  activeDays: [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
+  /** Available study hours per weekday in 0.5h increments: index 0 = Seg ... 6 = Dom */
   dailyGoalHours: [number, number, number, number, number, number, number];
   pomodoro: PomodoroSettings;
-  reviewModel: ReviewModelMode;
-  customReviewIntervals: number[];
+  weekNumber: number;
 }
 
 export interface SubjectTopic {
   id: string;
   title: string;
   completed: boolean;
+  completedAt?: string;
+}
+
+export interface SubjectExam {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  date: string;
+  weight: number;
+  kind: ExamKind;
+  notes?: string;
+}
+
+export interface ErrorNotebookEntry {
+  id: string;
+  topic: string;
+  mistake: string;
+  correction: string;
+  /** YYYY-MM-DD */
+  date: string;
+  resolved: boolean;
 }
 
 export interface Subject {
   id: string;
   name: string;
   color: string;
+  difficulty: SubjectDifficulty;
+  weeklyTargetHours: number;
   topics: SubjectTopic[];
+  exams: SubjectExam[];
+  errorNotes: ErrorNotebookEntry[];
 }
 
 export interface StudyBlock {
@@ -145,6 +192,10 @@ export interface StudyBlock {
   topic?: string;
   completed: boolean;
   completedAt?: string;
+  pinnedForToday?: boolean;
+  overdue?: boolean;
+  isSpacedReview?: boolean;
+  reviewId?: string;
 }
 
 export interface ClassSlot {
@@ -165,16 +216,6 @@ export interface ClassCourse {
   slots: ClassSlot[];
 }
 
-export interface CalendarEvent {
-  id: string;
-  title: string;
-  /** YYYY-MM-DD */
-  date: string;
-  kind: CalendarEventKind;
-  subjectId?: string;
-  notes?: string;
-}
-
 export interface ReviewItem {
   id: string;
   subjectId: string;
@@ -187,21 +228,6 @@ export interface ReviewItem {
   lastReviewedAt?: string;
 }
 
-export type FlashcardRating = "again" | "hard" | "good" | "easy";
-
-export interface Flashcard {
-  id: string;
-  subjectId: string;
-  deck: string;
-  front: string;
-  back: string;
-  /** YYYY-MM-DD */
-  dueDate: string;
-  intervalDays: number;
-  ease: number;
-  reps: number;
-}
-
 export interface StudySession {
   id: string;
   /** YYYY-MM-DD */
@@ -210,6 +236,7 @@ export interface StudySession {
   type: StudyBlockType;
   durationMin: number;
   topic?: string;
+  blockId?: string;
   completedAt: string;
 }
 
@@ -224,15 +251,13 @@ export interface QuestionLog {
 }
 
 export interface StudyAppState {
-  version: 1;
+  version: 2;
   updatedAt: string;
   profile: UserProfile;
   subjects: Subject[];
   studyBlocks: StudyBlock[];
   classCourses: ClassCourse[];
-  calendarEvents: CalendarEvent[];
   reviews: ReviewItem[];
-  flashcards: Flashcard[];
   studySessions: StudySession[];
   questionLogs: QuestionLog[];
 }
@@ -242,4 +267,5 @@ export interface FocusLaunchTarget {
   type: StudyBlockType;
   topic?: string;
   durationMin?: number;
+  blockId?: string;
 }

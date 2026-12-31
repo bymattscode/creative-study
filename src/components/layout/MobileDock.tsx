@@ -31,7 +31,7 @@ export function MobileDock({ className = "" }: MobileDockProps) {
         .join(" ")}
     >
       <div
-        className="glass-surface grid grid-cols-6 items-center gap-0.5 rounded-full border border-black/[0.08] p-1.5 dark:border-white/[0.08]"
+        className="glass-surface grid grid-cols-5 items-center gap-0.5 rounded-full border border-[#E4E6EF] p-1.5 dark:border-white/[0.10]"
         style={{ boxShadow: "var(--shadow-nav)" }}
       >
         {MODULE_ORDER.map((moduleId) => {
@@ -47,9 +47,9 @@ export function MobileDock({ className = "" }: MobileDockProps) {
               aria-label={meta.label}
               aria-current={isActive ? "page" : undefined}
               className={[
-                "relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-full px-0.5 py-1.5 transition-colors",
+                "relative isolate flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-full px-1 py-1.5 transition-colors",
                 isActive
-                  ? "text-[#09090B]"
+                  ? "text-[#050507]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
               ].join(" ")}
             >
@@ -57,7 +57,7 @@ export function MobileDock({ className = "" }: MobileDockProps) {
                 <motion.span
                   layoutId={dockPillLayoutId}
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                  className="absolute inset-0 -z-10 rounded-full bg-[#BEF264]"
+                  className="absolute inset-0 -z-10 rounded-full bg-[#BEF264] shadow-none"
                   aria-hidden="true"
                 />
               )}

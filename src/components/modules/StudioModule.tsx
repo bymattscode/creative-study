@@ -3,37 +3,56 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  CalendarCheck2,
   CalendarPlus,
   Check,
   CheckCircle2,
   Clock,
+  CloudRain,
   Pause,
   Play,
   RotateCcw,
+  Volume2,
+  VolumeX,
+  Waves,
   X,
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
+import {
+  AMBIENT_SOUND_LABELS,
+  AmbientAudioEngine,
+  type AmbientSoundMode,
+} from "@/lib/ambient-audio";
 import { formatMinutesAsHours } from "@/lib/date-utils";
 import {
   STUDY_BLOCK_TYPE_LABELS,
   type FocusLaunchTarget,
+  type StudyBlock,
   type StudyBlockType,
   type Subject,
 } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassSelect, type GlassSelectOption } from "@/components/ui/GlassSelect";
 
-type TimerMode = "focus" | "shortBreak" | "longBreak" | "free";
+type TimerPreset = "pomodoro" | "deep" | "custom";
+type TimerPhase = "focus" | "break";
 
 interface CompletionFeedback {
   durationMin: number;
   subjectId: string;
   subjectName: string;
   topic: string;
+  pendingBlockId: string | null;
+  pendingBlockLabel: string | null;
+  blockCompleted: boolean;
   reviewScheduled: boolean;
 }
 
 const STUDY_TYPES: StudyBlockType[] = ["teoria", "questoes", "revisao"];
+const AMBIENT_MODES: AmbientSoundMode[] = ["silence", "brown", "rain"];
+
+const DEEP_STUDY_FOCUS_MIN = 50;
+const DEEP_STUDY_BREAK_MIN = 10;
 
 const RING_SIZE = 272;
 const RING_STROKE = 4.5;
@@ -44,6 +63,12 @@ const ELEVATED_PILL_SELECTED =
   "bg-slate-900/[0.08] text-slate-950 border-slate-900/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]";
 const ELEVATED_PILL_IDLE =
   "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04]";
+
+function clampInt(raw: string, fallback: number, min: number, max: number): number {
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, parsed));
+}
 
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -68,18 +93,26 @@ export function StudioModule() {
     focusTarget,
     clearFocusTarget,
     logStudySession,
+    markStudyBlockCompleted,
     addReview,
     todayKey,
+    todayWeekday,
   } = useStudy();
 
-  const { focusMin, shortBreakMin, longBreakMin } = state.profile.pomodoro;
+  const pomodoroFocusMin = Math.max(1, state.profile.pomodoro.focusMin || 25);
+  const pomodoroBreakMin = Math.max(1, state.profile.pomodoro.shortBreakMin || 5);
 
-  const [mode, setMode] = useState<TimerMode>("focus");
+  const [preset, setPreset] = useState<TimerPreset>("pomodoro");
+  const [phase, setPhase] = useState<TimerPhase>("focus");
+  const [customFocusInput, setCustomFocusInput] = useState<string>("40");
+  const [customBreakInput, setCustomBreakInput] = useState<string>("10");
+
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
     () => state.subjects[0]?.id ?? ""
   );
   const [studyType, setStudyType] = useState<StudyBlockType>("teoria");
   const [topic, setTopic] = useState<string>("");
+  const [linkedBlockId, setLinkedBlockId] = useState<string | null>(null);
 
   const [isRunning, setIsRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -89,16 +122,66 @@ export function StudioModule() {
   const [completionFeedback, setCompletionFeedback] =
     useState<CompletionFeedback | null>(null);
 
+  // Ambient sound state + lazy Web Audio engine
+  const [ambientMode, setAmbientMode] = useState<AmbientSoundMode>("silence");
+  const [ambientVolume, setAmbientVolume] = useState<number>(28);
+  const audioEngineRef = useRef<AmbientAudioEngine | null>(null);
+
+  const getAudioEngine = useCallback((): AmbientAudioEngine => {
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new AmbientAudioEngine();
+    }
+    return audioEngineRef.current;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      audioEngineRef.current?.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
+  const handleSelectAmbientMode = (nextMode: AmbientSoundMode) => {
+    setAmbientMode(nextMode);
+    const engine = getAudioEngine();
+    engine.setVolume(ambientVolume / 100);
+    engine.setMode(nextMode);
+  };
+
+  const handleAmbientVolumeChange = (nextVolume: number) => {
+    const safe = Math.max(5, Math.min(100, Math.round(nextVolume)));
+    setAmbientVolume(safe);
+    if (ambientMode !== "silence") {
+      getAudioEngine().setVolume(safe / 100);
+    }
+  };
+
   // Sync incoming focusTarget from other modules without triggering effect-cascade
   const [appliedTarget, setAppliedTarget] = useState<FocusLaunchTarget | null>(
     null
   );
   if (focusTarget && focusTarget !== appliedTarget) {
     setAppliedTarget(focusTarget);
-    setMode("focus");
     setSelectedSubjectId(focusTarget.subjectId);
     setStudyType(focusTarget.type);
     setTopic(focusTarget.topic ?? "");
+    setLinkedBlockId(focusTarget.blockId ?? null);
+    setPhase("focus");
+
+    if (focusTarget.durationMin && focusTarget.durationMin > 0) {
+      const targetMin = Math.max(1, Math.min(180, Math.round(focusTarget.durationMin)));
+      if (targetMin === DEEP_STUDY_FOCUS_MIN) {
+        setPreset("deep");
+      } else if (targetMin === pomodoroFocusMin) {
+        setPreset("pomodoro");
+      } else {
+        setPreset("custom");
+        setCustomFocusInput(String(targetMin));
+      }
+    } else {
+      setPreset("pomodoro");
+    }
+
     setIsRunning(false);
     setElapsedSeconds(0);
     setTimerFinished(false);
@@ -107,8 +190,14 @@ export function StudioModule() {
     setCompletionFeedback(null);
   }
 
+  const elapsedSecondsRef = useRef<number>(0);
+  useEffect(() => {
+    elapsedSecondsRef.current = elapsedSeconds;
+  }, [elapsedSeconds]);
+
   useEffect(() => {
     if (focusTarget) {
+      elapsedSecondsRef.current = 0;
       clearFocusTarget();
     }
   }, [focusTarget, clearFocusTarget]);
@@ -143,16 +232,68 @@ export function StudioModule() {
     [state.subjects]
   );
 
-  const modeDurationSeconds = useMemo(() => {
-    if (mode === "focus") return Math.max(1, focusMin) * 60;
-    if (mode === "shortBreak") return Math.max(1, shortBreakMin) * 60;
-    if (mode === "longBreak") return Math.max(1, longBreakMin) * 60;
-    return 0;
-  }, [mode, focusMin, shortBreakMin, longBreakMin]);
+  const customFocusMin = useMemo(
+    () => clampInt(customFocusInput, 40, 1, 180),
+    [customFocusInput]
+  );
+  const customBreakMin = useMemo(
+    () => clampInt(customBreakInput, 10, 1, 60),
+    [customBreakInput]
+  );
 
-  const isBreakMode = mode === "shortBreak" || mode === "longBreak";
+  const activeFocusMin = useMemo(() => {
+    if (preset === "pomodoro") return pomodoroFocusMin;
+    if (preset === "deep") return DEEP_STUDY_FOCUS_MIN;
+    return customFocusMin;
+  }, [preset, pomodoroFocusMin, customFocusMin]);
 
-  // Wall-clock reference so background browser tabs stay accurate
+  const activeBreakMin = useMemo(() => {
+    if (preset === "pomodoro") return pomodoroBreakMin;
+    if (preset === "deep") return DEEP_STUDY_BREAK_MIN;
+    return customBreakMin;
+  }, [preset, pomodoroBreakMin, customBreakMin]);
+
+  const targetDurationSeconds = useMemo(
+    () => (phase === "focus" ? activeFocusMin : activeBreakMin) * 60,
+    [phase, activeFocusMin, activeBreakMin]
+  );
+
+  const activeLinkedBlock = useMemo(() => {
+    if (!linkedBlockId) return null;
+    const found = state.studyBlocks.find((b) => b.id === linkedBlockId);
+    if (!found || found.completed) return null;
+    return found;
+  }, [linkedBlockId, state.studyBlocks]);
+
+  const findMatchingPendingBlock = useCallback((): StudyBlock | null => {
+    if (linkedBlockId) {
+      const explicit = state.studyBlocks.find(
+        (b) => b.id === linkedBlockId && !b.completed
+      );
+      if (explicit) return explicit;
+    }
+
+    if (!effectiveSubjectId) return null;
+
+    const todayPending = state.studyBlocks.filter(
+      (b) =>
+        !b.completed &&
+        b.subjectId === effectiveSubjectId &&
+        (b.dayOfWeek === todayWeekday || b.pinnedForToday)
+    );
+
+    if (todayPending.length === 0) return null;
+    const sameType = todayPending.find((b) => b.type === studyType);
+    return sameType ?? todayPending[0];
+  }, [
+    linkedBlockId,
+    state.studyBlocks,
+    effectiveSubjectId,
+    todayWeekday,
+    studyType,
+  ]);
+
+  // Wall-clock reference so background tabs stay accurate and typing never resets interval
   const startedAtMsRef = useRef<number>(0);
 
   const recordSessionAndNotify = useCallback(
@@ -160,23 +301,39 @@ export function StudioModule() {
       if (!effectiveSubjectId || !activeSubject) return;
       const cleanTopic = topic.trim();
       const safeDuration = Math.max(1, Math.round(durationMin));
+      const matchedBlock = findMatchingPendingBlock();
 
       logStudySession({
         subjectId: effectiveSubjectId,
         type: studyType,
         durationMin: safeDuration,
         topic: cleanTopic || undefined,
+        blockId: matchedBlock?.id,
       });
+
+      const blockLabel = matchedBlock
+        ? `${STUDY_BLOCK_TYPE_LABELS[matchedBlock.type]} · ${formatMinutesAsHours(matchedBlock.durationMin)}${matchedBlock.topic ? ` · ${matchedBlock.topic}` : ""}`
+        : null;
 
       setCompletionFeedback({
         durationMin: safeDuration,
         subjectId: effectiveSubjectId,
         subjectName: activeSubject.name,
         topic: cleanTopic || activeSubject.name,
+        pendingBlockId: matchedBlock?.id ?? null,
+        pendingBlockLabel: blockLabel,
+        blockCompleted: false,
         reviewScheduled: false,
       });
     },
-    [effectiveSubjectId, activeSubject, topic, logStudySession, studyType]
+    [
+      effectiveSubjectId,
+      activeSubject,
+      topic,
+      findMatchingPendingBlock,
+      logStudySession,
+      studyType,
+    ]
   );
 
   const recordSessionRef = useRef(recordSessionAndNotify);
@@ -187,7 +344,7 @@ export function StudioModule() {
   useEffect(() => {
     if (!isRunning) return;
 
-    startedAtMsRef.current = Date.now() - elapsedSeconds * 1000;
+    startedAtMsRef.current = Date.now() - elapsedSecondsRef.current * 1000;
 
     const intervalId = window.setInterval(() => {
       const nextElapsed = Math.max(
@@ -195,44 +352,66 @@ export function StudioModule() {
         Math.floor((Date.now() - startedAtMsRef.current) / 1000)
       );
 
-      if (mode === "free") {
-        setElapsedSeconds(nextElapsed);
-        return;
-      }
-
-      if (nextElapsed >= modeDurationSeconds) {
+      if (nextElapsed >= targetDurationSeconds) {
         window.clearInterval(intervalId);
-        setElapsedSeconds(modeDurationSeconds);
+        elapsedSecondsRef.current = targetDurationSeconds;
+        setElapsedSeconds(targetDurationSeconds);
         setIsRunning(false);
         setTimerFinished(true);
 
-        if (mode === "focus") {
+        if (phase === "focus") {
           setHasAutoLogged(true);
-          recordSessionRef.current(Math.max(1, focusMin));
+          recordSessionRef.current(activeFocusMin);
         } else {
           setBreakFinishedNotice(true);
         }
         return;
       }
 
+      elapsedSecondsRef.current = nextElapsed;
       setElapsedSeconds(nextElapsed);
     }, 250);
 
     return () => {
       window.clearInterval(intervalId);
     };
-    // Intentionally start/stop interval only when isRunning, mode, or target duration changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRunning, mode, modeDurationSeconds, focusMin]);
+  }, [isRunning, phase, targetDurationSeconds, activeFocusMin]);
 
-  const handleSelectMode = (nextMode: TimerMode) => {
-    if (nextMode === mode) return;
-    setMode(nextMode);
+  const resetTimerState = () => {
+    elapsedSecondsRef.current = 0;
     setIsRunning(false);
     setElapsedSeconds(0);
     setTimerFinished(false);
     setHasAutoLogged(false);
     setBreakFinishedNotice(false);
+  };
+
+  const handleSelectPreset = (nextPreset: TimerPreset) => {
+    if (nextPreset === preset) return;
+    setPreset(nextPreset);
+    resetTimerState();
+  };
+
+  const handleSelectPhase = (nextPhase: TimerPhase) => {
+    if (nextPhase === phase) return;
+    setPhase(nextPhase);
+    resetTimerState();
+  };
+
+  const handleCustomFocusChange = (value: string) => {
+    if (value !== "" && !/^\d{0,3}$/.test(value)) return;
+    setCustomFocusInput(value);
+    if (!isRunning) {
+      resetTimerState();
+    }
+  };
+
+  const handleCustomBreakChange = (value: string) => {
+    if (value !== "" && !/^\d{0,2}$/.test(value)) return;
+    setCustomBreakInput(value);
+    if (!isRunning) {
+      resetTimerState();
+    }
   };
 
   const handleToggleStartPause = () => {
@@ -242,6 +421,7 @@ export function StudioModule() {
     }
 
     if (timerFinished) {
+      elapsedSecondsRef.current = 0;
       setElapsedSeconds(0);
       setTimerFinished(false);
       setHasAutoLogged(false);
@@ -254,32 +434,42 @@ export function StudioModule() {
   };
 
   const handleReset = () => {
-    setIsRunning(false);
-    setElapsedSeconds(0);
-    setTimerFinished(false);
-    setHasAutoLogged(false);
-    setBreakFinishedNotice(false);
+    resetTimerState();
   };
 
   const canCompleteSession =
-    !isBreakMode &&
+    phase === "focus" &&
     Boolean(effectiveSubjectId) &&
     !hasAutoLogged &&
-    (elapsedSeconds > 0 || (mode === "focus" && timerFinished));
+    (elapsedSeconds > 0 || timerFinished);
 
   const handleCompleteSession = () => {
     if (!canCompleteSession) return;
 
     const durationMin =
-      mode === "focus" && (timerFinished || elapsedSeconds >= modeDurationSeconds)
-        ? Math.max(1, focusMin)
+      timerFinished || elapsedSeconds >= targetDurationSeconds
+        ? activeFocusMin
         : Math.max(1, Math.round(elapsedSeconds / 60));
 
     recordSessionAndNotify(durationMin);
-    setIsRunning(false);
-    setElapsedSeconds(0);
-    setTimerFinished(false);
-    setHasAutoLogged(false);
+    resetTimerState();
+  };
+
+  const handleMarkLinkedBlockCompleted = () => {
+    if (
+      !completionFeedback ||
+      !completionFeedback.pendingBlockId ||
+      completionFeedback.blockCompleted
+    ) {
+      return;
+    }
+    markStudyBlockCompleted(completionFeedback.pendingBlockId);
+    if (linkedBlockId === completionFeedback.pendingBlockId) {
+      setLinkedBlockId(null);
+    }
+    setCompletionFeedback((prev) =>
+      prev ? { ...prev, blockCompleted: true } : null
+    );
   };
 
   const handleScheduleSpacedReview = () => {
@@ -293,29 +483,21 @@ export function StudioModule() {
     );
   };
 
-  const displaySeconds =
-    mode === "free"
-      ? elapsedSeconds
-      : Math.max(0, modeDurationSeconds - elapsedSeconds);
-
-  const progressRatio = useMemo(() => {
-    if (mode === "free") {
-      if (elapsedSeconds === 0) return 0;
-      const cyclePos = (elapsedSeconds % 60) / 60;
-      return cyclePos === 0 ? 1 : cyclePos;
-    }
-    if (modeDurationSeconds <= 0) return 0;
-    return Math.min(1, Math.max(0, elapsedSeconds / modeDurationSeconds));
-  }, [mode, elapsedSeconds, modeDurationSeconds]);
-
+  const displaySeconds = Math.max(0, targetDurationSeconds - elapsedSeconds);
+  const progressRatio =
+    targetDurationSeconds > 0
+      ? Math.min(1, Math.max(0, elapsedSeconds / targetDurationSeconds))
+      : 0;
   const strokeDashoffset = RING_CIRCUMFERENCE * (1 - progressRatio);
 
-  const modeLabel = useMemo(() => {
-    if (mode === "focus") return "Foco";
-    if (mode === "shortBreak") return "Pausa Curta";
-    if (mode === "longBreak") return "Pausa Longa";
-    return "Cronômetro livre";
-  }, [mode]);
+  const presetPills: { id: TimerPreset; label: string }[] = [
+    {
+      id: "pomodoro",
+      label: `Pomodoro ${pomodoroFocusMin}/${pomodoroBreakMin}`,
+    },
+    { id: "deep", label: "Deep Study 50/10" },
+    { id: "custom", label: "Personalizado" },
+  ];
 
   const todaySessions = useMemo(
     () =>
@@ -331,14 +513,23 @@ export function StudioModule() {
     [todaySessions]
   );
 
-  const modePills: { id: TimerMode; label: string }[] = [
-    { id: "focus", label: `Foco ${focusMin}m` },
-    { id: "shortBreak", label: `Pausa Curta ${shortBreakMin}m` },
-    { id: "longBreak", label: `Pausa Longa ${longBreakMin}m` },
-    { id: "free", label: "Livre" },
-  ];
-
   const isResetDisabled = !isRunning && elapsedSeconds === 0 && !timerFinished;
+
+  // Check if the pending block inside completionFeedback was already completed elsewhere
+  const feedbackBlockStillPending = useMemo(() => {
+    if (!completionFeedback?.pendingBlockId) return false;
+    if (completionFeedback.blockCompleted) return false;
+    const block = state.studyBlocks.find(
+      (b) => b.id === completionFeedback.pendingBlockId
+    );
+    return Boolean(block && !block.completed);
+  }, [completionFeedback, state.studyBlocks]);
+
+  const primaryActionLabel = isRunning
+    ? "Pausar"
+    : phase === "focus"
+      ? "Iniciar foco"
+      : "Iniciar pausa";
 
   return (
     <div className="space-y-6">
@@ -349,12 +540,15 @@ export function StudioModule() {
             Estúdio
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Ciclos cronometrados com registro automático nas horas líquidas.
+            Ciclos de foco cronometrados com som ambiente e registro automático.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 self-start rounded-full border border-black/[0.08] bg-black/[0.025] px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] dark:border-white/[0.08] dark:bg-white/[0.03] sm:self-auto">
-          <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+        <div className="cs-subcard inline-flex items-center gap-2 self-start rounded-full px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] sm:self-auto">
+          <Clock
+            className="h-3.5 w-3.5 text-[var(--text-muted)]"
+            aria-hidden="true"
+          />
           <span>Hoje:</span>
           <span className="tabular-nums font-semibold text-[var(--text-primary)]">
             {formatMinutesAsHours(todayTotalMinutes)}
@@ -368,23 +562,23 @@ export function StudioModule() {
       </div>
 
       {/* Main Studio Card */}
-      <GlassCard padding="lg" className="space-y-7">
-        {/* Top Mode Selector */}
-        <div className="flex justify-center">
+      <GlassCard padding="lg" className="space-y-6">
+        {/* Preset + Phase Controls */}
+        <div className="flex flex-col items-center justify-between gap-3 md:flex-row">
           <div
             role="tablist"
-            aria-label="Modo do cronômetro"
-            className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.025] p-1 dark:border-white/[0.08] dark:bg-white/[0.03]"
+            aria-label="Modo de ciclo"
+            className="cs-subcard inline-flex flex-wrap items-center justify-center gap-1 rounded-full p-1"
           >
-            {modePills.map((pill) => {
-              const selected = mode === pill.id;
+            {presetPills.map((pill) => {
+              const selected = preset === pill.id;
               return (
                 <button
                   key={pill.id}
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  onClick={() => handleSelectMode(pill.id)}
+                  onClick={() => handleSelectPreset(pill.id)}
                   className={[
                     "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm",
                     selected ? ELEVATED_PILL_SELECTED : ELEVATED_PILL_IDLE,
@@ -395,9 +589,100 @@ export function StudioModule() {
               );
             })}
           </div>
+
+          <div
+            role="tablist"
+            aria-label="Fase do cronômetro"
+            className="cs-subcard inline-flex items-center gap-1 rounded-full p-1"
+          >
+            {(
+              [
+                { id: "focus", label: "Foco", min: activeFocusMin },
+                { id: "break", label: "Pausa", min: activeBreakMin },
+              ] as const
+            ).map((item) => {
+              const selected = phase === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => handleSelectPhase(item.id)}
+                  className={[
+                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors sm:text-sm",
+                    selected ? ELEVATED_PILL_SELECTED : ELEVATED_PILL_IDLE,
+                  ].join(" ")}
+                >
+                  <span>{item.label}</span>
+                  <span className="tabular-nums text-[11px] opacity-70">
+                    {item.min}m
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Session Configuration Row (no nested heavy boxes) */}
+        {/* Inline Custom Duration Bar */}
+        <AnimatePresence initial={false}>
+          {preset === "custom" && (
+            <motion.div
+              key="custom-duration-bar"
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.16 }}
+              className="cs-subcard flex flex-wrap items-center justify-center gap-4 rounded-2xl px-4 py-3 sm:justify-between"
+            >
+              <span className="text-xs font-medium text-[var(--text-secondary)]">
+                Duração personalizada do ciclo
+              </span>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="studio-custom-focus"
+                    className="text-xs text-[var(--text-secondary)]"
+                  >
+                    Foco (min)
+                  </label>
+                  <input
+                    id="studio-custom-focus"
+                    type="text"
+                    inputMode="numeric"
+                    disabled={isRunning}
+                    value={customFocusInput}
+                    onChange={(e) => handleCustomFocusChange(e.target.value)}
+                    onBlur={() => setCustomFocusInput(String(customFocusMin))}
+                    className="cs-input w-20 rounded-xl px-3 py-1.5 text-center text-sm font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="studio-custom-break"
+                    className="text-xs text-[var(--text-secondary)]"
+                  >
+                    Pausa (min)
+                  </label>
+                  <input
+                    id="studio-custom-break"
+                    type="text"
+                    inputMode="numeric"
+                    disabled={isRunning}
+                    value={customBreakInput}
+                    onChange={(e) => handleCustomBreakChange(e.target.value)}
+                    onBlur={() => setCustomBreakInput(String(customBreakMin))}
+                    className="cs-input w-20 rounded-xl px-3 py-1.5 text-center text-sm font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-40"
+                  />
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Session Context Selectors */}
         <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-12">
           <div className="md:col-span-4">
             <label htmlFor="studio-subject-select" className="sr-only">
@@ -407,7 +692,12 @@ export function StudioModule() {
               id="studio-subject-select"
               aria-label="Matéria da sessão"
               value={effectiveSubjectId}
-              onChange={setSelectedSubjectId}
+              onChange={(nextId) => {
+                setSelectedSubjectId(nextId);
+                if (activeLinkedBlock && activeLinkedBlock.subjectId !== nextId) {
+                  setLinkedBlockId(null);
+                }
+              }}
               options={subjectOptions}
               placeholder="Nenhuma matéria cadastrada"
               disabled={subjectOptions.length === 0}
@@ -418,7 +708,7 @@ export function StudioModule() {
             <div
               role="radiogroup"
               aria-label="Tipo de estudo"
-              className="grid grid-cols-3 gap-1 rounded-full border border-black/[0.08] bg-black/[0.025] p-1 dark:border-white/[0.08] dark:bg-white/[0.03]"
+              className="cs-subcard grid grid-cols-3 gap-1 rounded-full p-1"
             >
               {STUDY_TYPES.map((typeKey) => {
                 const selected = studyType === typeKey;
@@ -456,6 +746,34 @@ export function StudioModule() {
           </div>
         </div>
 
+        {/* Linked Schedule Block Indicator (when launched from schedule) */}
+        {activeLinkedBlock && (
+          <div className="cs-subcard flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-xs">
+            <div className="flex min-w-0 items-center gap-2 text-[var(--text-secondary)]">
+              <CalendarCheck2
+                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                Bloco vinculado do cronograma:{" "}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {STUDY_BLOCK_TYPE_LABELS[activeLinkedBlock.type]} ·{" "}
+                  {formatMinutesAsHours(activeLinkedBlock.durationMin)}
+                  {activeLinkedBlock.topic ? ` · ${activeLinkedBlock.topic}` : ""}
+                </span>
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLinkedBlockId(null)}
+              aria-label="Desvincular bloco do cronograma"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Central Precision Circular Timer */}
         <div className="flex flex-col items-center justify-center py-2">
           <div
@@ -487,7 +805,7 @@ export function StudioModule() {
                 strokeWidth={RING_STROKE}
                 className="stroke-black/[0.08] dark:stroke-white/[0.08]"
               />
-              {/* Active progress arc (zero glow) */}
+              {/* Active progress arc (flat, zero neon glow) */}
               <circle
                 cx={RING_SIZE / 2}
                 cy={RING_SIZE / 2}
@@ -513,12 +831,12 @@ export function StudioModule() {
                   ].join(" ")}
                   aria-hidden="true"
                 />
-                <span>{modeLabel}</span>
+                <span>{phase === "focus" ? "Foco" : "Pausa"}</span>
               </div>
 
               <div
                 aria-live="off"
-                className="tabular-nums font-display text-5xl font-semibold tracking-tight text-[var(--text-primary)] leading-none sm:text-[54px]"
+                className="tabular-nums font-display text-5xl font-semibold leading-none tracking-tight text-[var(--text-primary)] sm:text-[54px]"
               >
                 {formatClock(displaySeconds)}
               </div>
@@ -548,22 +866,22 @@ export function StudioModule() {
             </div>
           </div>
 
-          {/* Timer Controls */}
+          {/* Primary & Secondary Timer Controls */}
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={handleToggleStartPause}
-              className="inline-flex min-w-[136px] items-center justify-center gap-2 rounded-full bg-[#BEF264] px-6 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#c9f67a]"
+              className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-full bg-[#BEF264] px-6 py-2.5 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
             >
               {isRunning ? (
                 <>
                   <Pause className="h-4 w-4" aria-hidden="true" />
-                  <span>Pausar</span>
+                  <span>{primaryActionLabel}</span>
                 </>
               ) : (
                 <>
                   <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-                  <span>Iniciar</span>
+                  <span>{primaryActionLabel}</span>
                 </>
               )}
             </button>
@@ -590,7 +908,73 @@ export function StudioModule() {
           </div>
         </div>
 
-        {/* Inline Completion Feedback Bar */}
+        {/* Discreet Ambient Sound Bar */}
+        <div className="cs-subcard flex flex-col gap-3 rounded-2xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              Som ambiente
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Som ambiente"
+              className="inline-flex flex-wrap items-center gap-1"
+            >
+              {AMBIENT_MODES.map((soundKey) => {
+                const selected = ambientMode === soundKey;
+                return (
+                  <button
+                    key={soundKey}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => handleSelectAmbientMode(soundKey)}
+                    className={[
+                      "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                      selected ? ELEVATED_PILL_SELECTED : ELEVATED_PILL_IDLE,
+                    ].join(" ")}
+                  >
+                    {soundKey === "silence" && (
+                      <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {soundKey === "brown" && (
+                      <Waves className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    {soundKey === "rain" && (
+                      <CloudRain className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{AMBIENT_SOUND_LABELS[soundKey]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {ambientMode !== "silence" && (
+            <div className="flex items-center gap-2.5 sm:min-w-[168px]">
+              <Volume2
+                className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="range"
+                min={5}
+                max={100}
+                step={1}
+                value={ambientVolume}
+                onChange={(e) =>
+                  handleAmbientVolumeChange(Number(e.target.value))
+                }
+                aria-label="Volume do som ambiente"
+                className="h-1.5 w-full cursor-pointer accent-slate-900 dark:accent-white"
+              />
+              <span className="w-8 text-right text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
+                {ambientVolume}%
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Inline Completion & Break Banners */}
         <AnimatePresence>
           {completionFeedback && (
             <motion.div
@@ -600,59 +984,109 @@ export function StudioModule() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
               role="status"
-              className="flex flex-col gap-3 rounded-2xl border border-black/[0.08] bg-black/[0.025] px-4 py-3.5 dark:border-white/[0.08] dark:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between"
+              className="cs-subcard space-y-3 rounded-2xl px-4 py-3.5"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <CheckCircle2
-                  className="h-4 w-4 shrink-0 text-[var(--accent-lime-text)]"
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 text-sm">
-                  <span className="font-medium text-[var(--text-primary)]">
-                    +{completionFeedback.durationMin} min salvos nas horas líquidas
-                  </span>
-                  <span className="ml-2 text-xs text-[var(--text-muted)]">
-                    {completionFeedback.subjectName}
-                    {completionFeedback.topic !== completionFeedback.subjectName
-                      ? ` · ${completionFeedback.topic}`
-                      : ""}
-                  </span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <CheckCircle2
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent-lime-text)]"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[var(--text-primary)]">
+                      +{completionFeedback.durationMin} min registrados no
+                      histórico e Heatmap
+                    </p>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {completionFeedback.subjectName}
+                      {completionFeedback.topic !==
+                      completionFeedback.subjectName
+                        ? ` · ${completionFeedback.topic}`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleScheduleSpacedReview}
-                  disabled={completionFeedback.reviewScheduled}
-                  className={[
-                    "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
-                    completionFeedback.reviewScheduled
-                      ? "cursor-default border-black/[0.08] bg-black/[0.04] text-[var(--accent-lime-text)] dark:border-white/[0.10] dark:bg-white/[0.06]"
-                      : "border-black/[0.12] bg-white/70 text-[var(--text-primary)] hover:bg-black/[0.04] dark:border-white/[0.14] dark:bg-white/[0.08] dark:hover:bg-white/[0.12]",
-                  ].join(" ")}
-                >
-                  {completionFeedback.reviewScheduled ? (
-                    <>
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Revisão agendada</span>
-                    </>
-                  ) : (
-                    <>
-                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Agendar revisão espaçada</span>
-                    </>
-                  )}
-                </button>
 
                 <button
                   type="button"
                   onClick={() => setCompletionFeedback(null)}
                   aria-label="Dispensar aviso"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
+              </div>
+
+              <div className="flex flex-col gap-2.5 border-t border-black/[0.06] pt-3 dark:border-white/[0.07] sm:flex-row sm:items-center sm:justify-between">
+                {completionFeedback.pendingBlockId ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="text-[var(--text-secondary)]">
+                      {completionFeedback.blockCompleted
+                        ? "Bloco do cronograma concluído."
+                        : "Marcar bloco do cronograma como concluído?"}
+                    </span>
+                    {completionFeedback.pendingBlockLabel &&
+                      !completionFeedback.blockCompleted && (
+                        <span className="text-[var(--text-muted)]">
+                          ({completionFeedback.pendingBlockLabel})
+                        </span>
+                      )}
+                  </div>
+                ) : (
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    Reforce a retenção deste conteúdo com revisões espaçadas.
+                  </span>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {feedbackBlockStillPending && (
+                    <button
+                      type="button"
+                      onClick={handleMarkLinkedBlockCompleted}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 py-1.5 text-xs font-medium text-slate-950 transition-colors hover:bg-slate-900/[0.12] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.16]"
+                    >
+                      <CalendarCheck2
+                        className="h-3.5 w-3.5"
+                        aria-hidden="true"
+                      />
+                      <span>Marcar bloco concluído</span>
+                    </button>
+                  )}
+
+                  {completionFeedback.blockCompleted && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] px-3 py-1.5 text-xs font-medium text-[var(--accent-lime-text)] dark:border-white/[0.10]">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Bloco concluído</span>
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleScheduleSpacedReview}
+                    disabled={completionFeedback.reviewScheduled}
+                    className={[
+                      "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                      completionFeedback.reviewScheduled
+                        ? "border-[#E4E6EF] text-[var(--accent-lime-text)] dark:border-white/[0.10]"
+                        : "border-[#E4E6EF] text-[var(--text-primary)] hover:bg-black/[0.04] dark:border-white/[0.14] dark:hover:bg-white/[0.08]",
+                    ].join(" ")}
+                  >
+                    {completionFeedback.reviewScheduled ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Revisão agendada</span>
+                      </>
+                    ) : (
+                      <>
+                        <CalendarPlus
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>Agendar revisão (1/7/30d)</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </motion.div>
           )}
@@ -665,17 +1099,17 @@ export function StudioModule() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
               role="status"
-              className="flex flex-col gap-3 rounded-2xl border border-black/[0.08] bg-black/[0.025] px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between"
+              className="cs-subcard flex flex-col gap-3 rounded-2xl px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
               <span className="text-sm text-[var(--text-primary)]">
-                Pausa concluída. Pronto para iniciar o próximo bloco de foco.
+                Pausa concluída. Pronto para retomar o próximo ciclo de foco.
               </span>
               <button
                 type="button"
-                onClick={() => handleSelectMode("focus")}
+                onClick={() => handleSelectPhase("focus")}
                 className="self-start rounded-full border border-black/[0.12] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.04] dark:border-white/[0.14] dark:hover:bg-white/[0.08] sm:self-auto"
               >
-                Voltar para Foco {focusMin}m
+                Voltar para Foco ({activeFocusMin}m)
               </button>
             </motion.div>
           )}
@@ -699,7 +1133,7 @@ export function StudioModule() {
         </div>
 
         {todaySessions.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.09] px-4 py-8 text-center dark:border-white/[0.09]">
+          <div className="cs-subcard flex flex-col items-center justify-center rounded-2xl border-dashed px-4 py-8 text-center">
             <Clock
               className="mb-2 h-5 w-5 text-[var(--text-muted)]"
               aria-hidden="true"
@@ -708,18 +1142,19 @@ export function StudioModule() {
               Nenhuma sessão registrada hoje
             </p>
             <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
-              Inicie o cronômetro acima e conclua um ciclo para acumular horas líquidas.
+              Inicie o cronômetro acima e conclua um ciclo para acumular horas
+              focadas no histórico e no Heatmap.
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+          <ul className="space-y-2">
             {todaySessions.map((session) => {
               const subject = subjectMap.get(session.subjectId);
               const timeStr = formatSessionTime(session.completedAt);
               return (
                 <li
                   key={session.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                  className="cs-subcard flex flex-wrap items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <span

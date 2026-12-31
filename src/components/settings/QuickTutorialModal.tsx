@@ -5,12 +5,12 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
-  BarChart3,
   BookOpen,
   CalendarDays,
   Check,
-  Layers,
+  LayoutDashboard,
   Timer,
+  Volume2,
   type LucideIcon,
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
@@ -33,53 +33,53 @@ interface TutorialStep {
 
 const TUTORIAL_STEPS: TutorialStep[] = [
   {
-    id: "schedule",
-    shortLabel: "1. Semana",
-    title: "Planeje sua semana com clareza",
+    id: "modules",
+    shortLabel: "1. Os 5 módulos",
+    title: "Tudo o que importa em 5 espaços diretos",
     summary:
-      "Monte blocos de teoria, questões e revisão de segunda a domingo, mantenha sua grade de aulas organizada e registre provas e entregas no calendário mensal.",
+      "Navegue pela cápsula superior entre Início, Cronograma, Matérias, Estúdio e Desempenho sem menus escondidos ou distrações.",
     highlights: [
-      "Marque blocos concluídos com um toque para somar automaticamente nas suas horas líquidas.",
-      "Alterne entre Plano Semanal, Grade de Aulas e Calendário no módulo Cronograma.",
+      "Início concentra seus blocos de hoje, progresso semanal, próximas provas e constância.",
+      "Desempenho cruza planejado vs. realizado, taxa de acerto em questões e mapa anual de 365 dias.",
+    ],
+    icon: LayoutDashboard,
+  },
+  {
+    id: "schedule",
+    shortLabel: "2. Cronograma",
+    title: "Gere sua semana automaticamente por dificuldade",
+    summary:
+      "Configure seus dias ativos e horas livres em blocos de 30 minutos. O motor distribui teoria, questões e revisões conforme o peso de cada disciplina.",
+    highlights: [
+      "Matérias mais difíceis ou com provas nos próximos 7 dias recebem prioridade automática.",
+      "Otimize blocos pendentes preservando tudo o que você já concluiu, ou avance para a próxima semana em 1 clique.",
     ],
     icon: CalendarDays,
   },
   {
-    id: "subjects",
-    shortLabel: "2. Matérias",
-    title: "Organize suas matérias e tópicos",
+    id: "reviews-errors",
+    shortLabel: "3. Revisões e Erros",
+    title: "Revisão espaçada 1/7/30 dias + Caderno de Erros",
     summary:
-      "Cadastre cada disciplina com uma cor dedicada e divida o conteúdo em tópicos objetivos para acompanhar exatamente o que já foi dominado.",
+      "Cada tópico concluído em Matérias entra automaticamente no ciclo de revisão espaçada de 1, 7 e 30 dias e aparece no seu cronograma no dia certo.",
     highlights: [
-      "A barra de progresso de cada matéria é atualizada automaticamente conforme você conclui tópicos.",
-      "Use as mesmas cores em todo o cronograma, revisões e gráficos de desempenho.",
+      "Registre questões que errou no Caderno de Erros com a causa do erro e a correção ideal.",
+      "Marque erros como resolvidos conforme domina o ponto fraco da matéria.",
     ],
     icon: BookOpen,
   },
   {
-    id: "reviews",
-    shortLabel: "3. Revisões",
-    title: "Revise no momento certo com flashcards",
+    id: "studio",
+    shortLabel: "4. Estúdio Pomodoro",
+    title: "Foque com timer Pomodoro e som ambiente nativo",
     summary:
-      "Combine a fila de revisão espaçada (1/7/30/90 dias ou personalizada) com baralhos de flashcards ilimitados para fortalecer a memória ativa.",
+      "Inicie sessões direto de qualquer bloco do cronograma ou selecione a matéria no Estúdio. Ao finalizar, o tempo líquido é somado automaticamente.",
     highlights: [
-      "Visualize pendências separadas por Atrasadas, Hoje e Próximas.",
-      "Pratique flashcards com virada em 3D e avaliação em 4 níveis (Errei, Difícil, Bom, Fácil).",
-    ],
-    icon: Layers,
-  },
-  {
-    id: "studio-performance",
-    shortLabel: "4. Foco e Heatmap",
-    title: "Foque no Estúdio e acompanhe no Heatmap",
-    summary:
-      "Inicie sessões Pomodoro vinculadas à matéria e ao tópico do momento. Ao concluir, suas horas líquidas alimentam o mapa anual de consistência de 365 dias.",
-    highlights: [
-      "Registre também acertos e total de questões para monitorar sua evolução por disciplina.",
-      "Exporte um backup JSON quando quiser diretamente em Configurações.",
+      "Use sons ambiente gerados localmente via Web Audio (ruído marrom ou chuva leve) sem depender de internet.",
+      "Ajuste os tempos padrão do Pomodoro e faça backup JSON a qualquer momento em Configurações.",
     ],
     icon: Timer,
-    secondaryIcon: BarChart3,
+    secondaryIcon: Volume2,
   },
 ];
 
@@ -114,7 +114,7 @@ function QuickTutorialBody({
                 "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
                 isCurrent
                   ? "bg-slate-900/[0.08] text-slate-950 border-slate-900/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
-                  : "border-black/[0.08] text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:border-white/[0.08] dark:hover:bg-white/[0.05]",
+                  : "border-[#E4E6EF] text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:border-white/[0.08] dark:hover:bg-white/[0.05]",
               ].join(" ")}
             >
               {item.shortLabel}
@@ -133,11 +133,11 @@ function QuickTutorialBody({
           className="space-y-4"
         >
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-black/[0.08] bg-slate-900/[0.05] text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.06]">
+            <span className="cs-subcard inline-flex h-11 w-11 items-center justify-center rounded-2xl text-[var(--text-primary)]">
               <PrimaryIcon className="h-5 w-5" aria-hidden="true" />
             </span>
             {SecondaryIcon && (
-              <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-black/[0.08] bg-slate-900/[0.05] text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.06]">
+              <span className="cs-subcard inline-flex h-11 w-11 items-center justify-center rounded-2xl text-[var(--text-primary)]">
                 <SecondaryIcon className="h-5 w-5" aria-hidden="true" />
               </span>
             )}
@@ -152,11 +152,11 @@ function QuickTutorialBody({
             </p>
           </div>
 
-          <ul className="space-y-2.5 border-t border-black/[0.08] pt-4 dark:border-white/[0.08]">
+          <ul className="space-y-2.5 pt-1">
             {step.highlights.map((text) => (
               <li
                 key={text}
-                className="flex items-start gap-2.5 text-sm text-[var(--text-secondary)]"
+                className="cs-subcard flex items-start gap-2.5 rounded-2xl p-3 text-sm text-[var(--text-secondary)]"
               >
                 <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]">
                   <Check className="h-3 w-3" aria-hidden="true" />
@@ -193,7 +193,7 @@ export function QuickTutorialModal({
       open={resolvedOpen}
       onClose={handleClose}
       title="Tutorial rápido"
-      description="Conheça o fluxo completo do Creative Study em 4 passos."
+      description="Entenda o fluxo do Creative Study em 4 passos objetivos."
       maxWidthClass="max-w-lg"
       footer={
         <div className="flex items-center justify-between gap-3">
@@ -201,7 +201,7 @@ export function QuickTutorialModal({
             type="button"
             disabled={isFirst}
             onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
-            className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.10] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.10] dark:hover:bg-white/[0.06]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.10] dark:hover:bg-white/[0.06]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Anterior</span>
@@ -215,9 +215,9 @@ export function QuickTutorialModal({
             <button
               type="button"
               onClick={handleClose}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#c9f67a]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
             >
-              <span>Concluir</span>
+              <span>Começar</span>
               <Check className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : (

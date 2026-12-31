@@ -7,10 +7,10 @@ import { TopNav } from "@/components/layout/TopNav";
 import { MobileDock } from "@/components/layout/MobileDock";
 import { SettingsModal } from "@/components/settings/SettingsModal";
 import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
+import { AuthModal } from "@/components/auth/AuthModal";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { ScheduleModule } from "@/components/modules/ScheduleModule";
 import { SubjectsModule } from "@/components/modules/SubjectsModule";
-import { ReviewsModule } from "@/components/modules/ReviewsModule";
 import { StudioModule } from "@/components/modules/StudioModule";
 import { PerformanceModule } from "@/components/modules/PerformanceModule";
 import type { ModuleId } from "@/lib/storage";
@@ -23,8 +23,6 @@ function renderModule(moduleId: ModuleId) {
       return <ScheduleModule />;
     case "subjects":
       return <SubjectsModule />;
-    case "reviews":
-      return <ReviewsModule />;
     case "studio":
       return <StudioModule />;
     case "performance":
@@ -48,14 +46,14 @@ function WorkspaceSkeleton() {
         {[0, 1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="glass-surface h-28 rounded-3xl border border-black/[0.08] dark:border-white/[0.08]"
+            className="glass-surface h-28 rounded-3xl border border-[#E4E6EF] dark:border-white/[0.08]"
           />
         ))}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="glass-surface h-72 rounded-3xl border border-black/[0.08] dark:border-white/[0.08] lg:col-span-7" />
-        <div className="glass-surface h-72 rounded-3xl border border-black/[0.08] dark:border-white/[0.08] lg:col-span-5" />
+        <div className="glass-surface h-72 rounded-3xl border border-[#E4E6EF] dark:border-white/[0.08] lg:col-span-7" />
+        <div className="glass-surface h-72 rounded-3xl border border-[#E4E6EF] dark:border-white/[0.08] lg:col-span-5" />
       </div>
     </div>
   );
@@ -89,6 +87,7 @@ function CreativeStudyShell() {
       <MobileDock />
       <SettingsModal />
       <QuickTutorialModal />
+      <AuthModal />
     </div>
   );
 }

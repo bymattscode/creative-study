@@ -25,7 +25,6 @@ import { QuickTutorialModal } from "@/components/settings/QuickTutorialModal";
 import { OverviewModule } from "@/components/modules/OverviewModule";
 import { ScheduleModule } from "@/components/modules/ScheduleModule";
 import { SubjectsModule } from "@/components/modules/SubjectsModule";
-import { ReviewsModule } from "@/components/modules/ReviewsModule";
 import { StudioModule } from "@/components/modules/StudioModule";
 import { PerformanceModule } from "@/components/modules/PerformanceModule";
 import type { ModuleId } from "@/lib/storage";
@@ -40,8 +39,6 @@ function renderSandboxModule(moduleId: ModuleId) {
       return <ScheduleModule />;
     case "subjects":
       return <SubjectsModule />;
-    case "reviews":
-      return <ReviewsModule />;
     case "studio":
       return <StudioModule />;
     case "performance":
@@ -110,14 +107,14 @@ function SandboxWorkspace() {
   const sandboxFrame = (
     <div
       className={[
-        "glass-surface flex flex-col overflow-hidden border border-black/[0.08] dark:border-white/[0.08]",
+        "glass-surface flex flex-col overflow-hidden border border-[#E4E6EF] dark:border-white/[0.10]",
         isFullscreen
-          ? "h-full w-full rounded-none sm:rounded-3xl bg-[var(--bg-canvas)]"
+          ? "study-atmosphere h-full w-full rounded-none sm:rounded-3xl"
           : "w-full rounded-3xl",
       ].join(" ")}
     >
       {/* Slim frosted chrome bar */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-black/[0.08] bg-white/70 px-3.5 py-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#0B0D14]/80 sm:px-5">
+      <div className="glass-surface flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-none border-x-0 border-t-0 border-b border-[#E4E6EF] px-3.5 py-2.5 shadow-none dark:border-white/[0.08] sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <span
@@ -127,7 +124,7 @@ function SandboxWorkspace() {
             <span>Simulador interativo</span>
           </span>
           <span className="hidden truncate text-xs text-[var(--text-secondary)] md:inline">
-            Teste todos os 6 módulos sem criar conta
+            Teste os 5 módulos em tempo real sem criar conta
           </span>
         </div>
 
@@ -135,7 +132,7 @@ function SandboxWorkspace() {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
           >
             {justReset ? (
               <>
@@ -159,7 +156,7 @@ function SandboxWorkspace() {
             aria-label={
               isFullscreen ? "Fechar tela cheia" : "Abrir simulador em tela cheia"
             }
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
           >
             {isFullscreen ? (
               <>
@@ -188,7 +185,7 @@ function SandboxWorkspace() {
       <div
         ref={viewportRef}
         className={[
-          "relative overflow-y-auto overscroll-contain bg-[var(--bg-canvas)]/75",
+          "study-atmosphere relative overflow-y-auto overscroll-contain",
           isFullscreen ? "min-h-0 flex-1" : "h-[640px] sm:h-[720px]",
         ].join(" ")}
       >
@@ -223,14 +220,14 @@ function SandboxWorkspace() {
       <>
         <div
           aria-hidden="true"
-          className="h-[640px] w-full rounded-3xl border border-dashed border-black/[0.10] dark:border-white/[0.10] sm:h-[720px]"
+          className="h-[640px] w-full rounded-3xl border border-dashed border-[#E4E6EF] dark:border-white/[0.10] sm:h-[720px]"
         />
         {createPortal(
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Simulador interativo em tela cheia"
-            className="fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-0 backdrop-blur-md dark:bg-black/80 sm:p-4"
+            className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 p-0 backdrop-blur-md dark:bg-[#05050B]/75 sm:p-4"
           >
             {sandboxFrame}
           </div>,

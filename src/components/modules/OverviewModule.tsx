@@ -1,18 +1,18 @@
 "use client";
 
-import React, { useMemo, useSyncExternalStore } from "react";
+import React, { useMemo, useState, useSyncExternalStore } from "react";
 import {
-  ArrowUpRight,
+  AlertCircle,
   BookOpen,
   CalendarClock,
   CalendarDays,
   Check,
-  CheckCircle2,
   ChevronRight,
-  Clock,
   Flame,
-  Layers,
+  Pin,
   Play,
+  RefreshCw,
+  Trophy,
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
 import {
@@ -20,39 +20,66 @@ import {
   formatLongPtBrDate,
   formatMinutesAsHours,
   formatShortPtBrDate,
+  getFullYearHeatmapData,
   getTimeOfDayGreeting,
   parseDateKey,
   WEEKDAY_FULL,
+  type HeatmapCell,
 } from "@/lib/date-utils";
 import {
-  CALENDAR_EVENT_KIND_LABELS,
+  EXAM_KIND_LABELS,
   STUDY_BLOCK_TYPE_LABELS,
-  type CalendarEventKind,
+  type ExamKind,
   type Subject,
+  type SubjectExam,
 } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { ProgressRing } from "@/components/ui/ProgressRing";
 
 const emptySubscribe = () => () => {};
 
-const EVENT_KIND_STYLES: Record<CalendarEventKind, string> = {
+const HEATMAP_WEEKDAYS = ["Seg", "", "Qua", "", "Sex", "", "Dom"] as const;
+
+const HEATMAP_LEVEL_CLASSES = [
+  "bg-slate-200/80 dark:bg-white/[0.05]",
+  "bg-lime-200 dark:bg-[#BEF264]/25",
+  "bg-lime-300 dark:bg-[#BEF264]/50",
+  "bg-lime-500 dark:bg-[#BEF264]/75",
+  "bg-[#65A30D] dark:bg-[#BEF264]",
+] as const;
+
+const EXAM_KIND_STYLES: Record<ExamKind, string> = {
   prova:
     "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-300",
-  entrega:
+  trabalho:
     "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300",
   simulado:
     "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/10 dark:text-violet-300",
 };
 
-function formatDaysRemaining(days: number): string {
+function getIntensityLevel(minutes: number): 0 | 1 | 2 | 3 | 4 {
+  if (minutes <= 0) return 0;
+  if (minutes < 45) return 1;
+  if (minutes < 90) return 2;
+  if (minutes < 150) return 3;
+  return 4;
+}
+
+function formatExamCountdown(days: number): string {
   if (days <= 0) return "Hoje";
   if (days === 1) return "Amanhã";
   return `Em ${days} dias`;
 }
 
-function formatCompactCountdown(days: number): string {
-  if (days <= 0) return "Hoje";
-  if (days === 1) return "Amanhã";
-  return `${days}d`;
+function formatReviewCountdown(days: number): string {
+  if (days < 0) return "Atrasada";
+  if (days === 0) return "Hoje";
+  return `Em ${days}d`;
+}
+
+interface AggregatedExam extends SubjectExam {
+  subject: Subject;
+  daysLeft: number;
 }
 
 export function OverviewModule() {
@@ -63,9 +90,11 @@ export function OverviewModule() {
     setActiveModule,
     launchFocusSession,
     toggleStudyBlock,
+    completeReview,
+    minutesByDate,
     streakStats,
     weeklyNetMinutes,
-    pendingReviewsCount,
+    weeklyGoalMinutes,
   } = useStudy();
 
   const isClient = useSyncExternalStore(
@@ -74,11 +103,15 @@ export function OverviewModule() {
     () => false
   );
 
+  const [activeCell, setActiveCell] = useState<HeatmapCell | null>(null);
+
   const greeting = isClient ? getTimeOfDayGreeting() : "Olá";
 
+  const referenceDate = useMemo(() => parseDateKey(todayKey), [todayKey]);
+
   const longDateLabel = useMemo(
-    () => formatLongPtBrDate(parseDateKey(todayKey)),
-    [todayKey]
+    () => formatLongPtBrDate(referenceDate),
+    [referenceDate]
   );
 
   const subjectById = useMemo(() => {
@@ -89,29 +122,35 @@ export function OverviewModule() {
     return map;
   }, [state.subjects]);
 
-  const weeklyGoalMinutes = useMemo(() => {
-    const totalHours = state.profile.dailyGoalHours.reduce(
-      (sum, hours) => sum + (Number.isFinite(hours) ? Math.max(0, hours) : 0),
-      0
-    );
-    return Math.round(totalHours * 60);
-  }, [state.profile.dailyGoalHours]);
-
-  const weeklyGoalProgress = useMemo(() => {
-    if (weeklyGoalMinutes <= 0) return 0;
-    return Math.min(100, Math.round((weeklyNetMinutes / weeklyGoalMinutes) * 100));
-  }, [weeklyNetMinutes, weeklyGoalMinutes]);
-
+  // Today's study blocks: scheduled for today OR pinned for today, sorted pinned/pending first
   const todayBlocks = useMemo(() => {
-    return state.studyBlocks.filter((block) => block.dayOfWeek === todayWeekday);
+    const filtered = state.studyBlocks.filter(
+      (block) => block.dayOfWeek === todayWeekday || Boolean(block.pinnedForToday)
+    );
+
+    return filtered
+      .map((block, index) => ({ block, index }))
+      .sort((a, b) => {
+        if (a.block.completed !== b.block.completed) {
+          return a.block.completed ? 1 : -1;
+        }
+        const pinA = a.block.pinnedForToday ? 1 : 0;
+        const pinB = b.block.pinnedForToday ? 1 : 0;
+        if (pinA !== pinB) return pinB - pinA;
+
+        const overdueA = a.block.overdue ? 1 : 0;
+        const overdueB = b.block.overdue ? 1 : 0;
+        if (overdueA !== overdueB) return overdueB - overdueA;
+
+        return a.index - b.index;
+      })
+      .map((entry) => entry.block);
   }, [state.studyBlocks, todayWeekday]);
 
-  const completedToday = useMemo(
+  const completedTodayCount = useMemo(
     () => todayBlocks.filter((block) => block.completed).length,
     [todayBlocks]
   );
-
-  const totalToday = todayBlocks.length;
 
   const remainingTodayMinutes = useMemo(
     () =>
@@ -122,26 +161,78 @@ export function OverviewModule() {
     [todayBlocks]
   );
 
-  const totalTodayMinutes = useMemo(
-    () => todayBlocks.reduce((sum, block) => sum + block.durationMin, 0),
-    [todayBlocks]
+  // Weekly progress metrics
+  const totalWeeklyBlocks = state.studyBlocks.length;
+  const completedWeeklyBlocks = useMemo(
+    () => state.studyBlocks.filter((block) => block.completed).length,
+    [state.studyBlocks]
   );
 
-  const upcomingEvents = useMemo(() => {
-    return [...state.calendarEvents]
-      .filter((event) => event.date >= todayKey)
+  const weeklyBlocksPercent = useMemo(() => {
+    if (totalWeeklyBlocks === 0) return 0;
+    return Math.round((completedWeeklyBlocks / totalWeeklyBlocks) * 100);
+  }, [completedWeeklyBlocks, totalWeeklyBlocks]);
+
+  const weeklyHoursPercent = useMemo(() => {
+    if (weeklyGoalMinutes <= 0) return 0;
+    return Math.min(100, Math.round((weeklyNetMinutes / weeklyGoalMinutes) * 100));
+  }, [weeklyNetMinutes, weeklyGoalMinutes]);
+
+  // Upcoming exams aggregated from all subjects
+  const upcomingExams = useMemo<AggregatedExam[]>(() => {
+    return state.subjects
+      .flatMap((subject) =>
+        subject.exams
+          .filter((exam) => exam.date >= todayKey)
+          .map((exam) => ({
+            ...exam,
+            subject,
+            daysLeft: diffDaysBetweenKeys(todayKey, exam.date),
+          }))
+      )
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [state.calendarEvents, todayKey]);
+  }, [state.subjects, todayKey]);
 
-  const nextExamEvent = useMemo(() => {
-    const nextProva = upcomingEvents.find((event) => event.kind === "prova");
-    return nextProva ?? upcomingEvents[0] ?? null;
-  }, [upcomingEvents]);
+  // Spaced reviews sorted chronologically by dueDate
+  const sortedReviews = useMemo(() => {
+    return [...state.reviews]
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .map((review) => ({
+        review,
+        subject: subjectById.get(review.subjectId),
+        daysUntil: diffDaysBetweenKeys(todayKey, review.dueDate),
+        stepDays: review.intervals[review.intervalIndex] ?? 7,
+      }));
+  }, [state.reviews, subjectById, todayKey]);
 
-  const nextExamDays = useMemo(() => {
-    if (!nextExamEvent) return null;
-    return diffDaysBetweenKeys(todayKey, nextExamEvent.date);
-  }, [nextExamEvent, todayKey]);
+  const dueReviewsCount = useMemo(
+    () => sortedReviews.filter((item) => item.daysUntil <= 0).length,
+    [sortedReviews]
+  );
+
+  // 365-day annual consistency heatmap
+  const heatmap = useMemo(
+    () => getFullYearHeatmapData(referenceDate),
+    [referenceDate]
+  );
+
+  const yearTotalMinutes = useMemo(() => {
+    let total = 0;
+    for (const week of heatmap.weeks) {
+      for (const cell of week) {
+        if (!cell.isFuture) {
+          total += minutesByDate[cell.dateKey] ?? 0;
+        }
+      }
+    }
+    return total;
+  }, [heatmap.weeks, minutesByDate]);
+
+  const activeCellMinutes = activeCell
+    ? activeCell.isFuture
+      ? 0
+      : (minutesByDate[activeCell.dateKey] ?? 0)
+    : 0;
 
   const streakLabel =
     streakStats.currentStreak === 1
@@ -157,7 +248,7 @@ export function OverviewModule() {
             <span className="text-sm text-[var(--text-secondary)]">
               {longDateLabel}
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-medium text-[var(--text-primary)] dark:border-white/[0.09] dark:bg-white/[0.04]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-2.5 py-0.5 text-xs font-medium text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
               <Flame
                 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]"
                 aria-hidden="true"
@@ -175,7 +266,7 @@ export function OverviewModule() {
           <button
             type="button"
             onClick={() => setActiveModule("studio")}
-            className="inline-flex items-center gap-2 rounded-full bg-[#BEF264] px-5 py-2.5 text-sm font-semibold text-[#09090B] transition-colors hover:bg-[#c9f67a] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-2 rounded-full bg-[#BEF264] px-5 py-2.5 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>Iniciar foco</span>
@@ -183,169 +274,25 @@ export function OverviewModule() {
         </div>
       </section>
 
-      {/* 4 Frosted-Glass KPI Cards */}
-      <section
-        aria-label="Resumo diário e semanal"
-        className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4"
-      >
-        {/* 1. Horas líquidas (semana) */}
-        <GlassCard padding="sm" className="flex flex-col justify-between gap-3 sm:p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Horas líquidas (semana)
-            </span>
-            <Clock
-              className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div>
-            <p className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-[26px]">
-              {formatMinutesAsHours(weeklyNetMinutes)}
-            </p>
-            <div className="mt-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-                <span>Meta: {formatMinutesAsHours(weeklyGoalMinutes)}</span>
-                <span className="tabular-nums font-medium text-[var(--text-secondary)]">
-                  {weeklyGoalProgress}%
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.07]">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${weeklyGoalProgress}%`,
-                    backgroundColor: "var(--accent-lime-fill)",
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-        </GlassCard>
-
-        {/* 2. Blocos de hoje */}
-        <GlassCard padding="sm" className="flex flex-col justify-between gap-3 sm:p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Blocos de hoje
-            </span>
-            <CheckCircle2
-              className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-          </div>
-
-          <div>
-            <p className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-[26px]">
-              {completedToday}
-              <span className="text-lg font-normal text-[var(--text-muted)]">
-                /{totalToday}
-              </span>
-            </p>
-            <p className="mt-2 text-xs text-[var(--text-muted)]">
-              {totalToday === 0
-                ? "Nenhum bloco planejado"
-                : completedToday === totalToday
-                  ? "Todos concluídos hoje"
-                  : `${formatMinutesAsHours(remainingTodayMinutes)} restantes`}
-            </p>
-          </div>
-        </GlassCard>
-
-        {/* 3. Próxima prova */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("schedule")}
-          className="group block w-full text-left focus-visible:outline-none"
-        >
-          <GlassCard
-            interactive
-            padding="sm"
-            className="flex h-full flex-col justify-between gap-3 sm:p-5 group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus-ring)]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                {nextExamEvent?.kind === "prova" || !nextExamEvent
-                  ? "Próxima prova"
-                  : `Próximo (${CALENDAR_EVENT_KIND_LABELS[nextExamEvent.kind]})`}
-              </span>
-              <CalendarClock
-                className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
-                aria-hidden="true"
-              />
-            </div>
-
-            <div className="min-w-0">
-              <p className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-[26px]">
-                {nextExamDays !== null
-                  ? formatDaysRemaining(nextExamDays)
-                  : "Sem agenda"}
-              </p>
-              <p className="mt-2 truncate text-xs text-[var(--text-muted)]">
-                {nextExamEvent
-                  ? `${nextExamEvent.title} · ${formatShortPtBrDate(nextExamEvent.date)}`
-                  : "Adicione datas no cronograma"}
-              </p>
-            </div>
-          </GlassCard>
-        </button>
-
-        {/* 4. Revisões pendentes */}
-        <button
-          type="button"
-          onClick={() => setActiveModule("reviews")}
-          className="group block w-full text-left focus-visible:outline-none"
-        >
-          <GlassCard
-            interactive
-            padding="sm"
-            className="flex h-full flex-col justify-between gap-3 sm:p-5 group-focus-visible:ring-2 group-focus-visible:ring-[var(--focus-ring)]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                Revisões pendentes
-              </span>
-              <div className="flex items-center gap-1 text-[var(--text-muted)]">
-                <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <ArrowUpRight
-                  className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                  aria-hidden="true"
-                />
-              </div>
-            </div>
-
-            <div>
-              <p className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums sm:text-[26px]">
-                {pendingReviewsCount}
-              </p>
-              <p className="mt-2 text-xs text-[var(--text-muted)]">
-                {pendingReviewsCount === 0
-                  ? "Fila de revisões em dia"
-                  : pendingReviewsCount === 1
-                    ? "1 tópico pronto para revisar"
-                    : `${pendingReviewsCount} tópicos prontos para revisar`}
-              </p>
-            </div>
-          </GlassCard>
-        </button>
-      </section>
-
-      {/* Main Content Grid */}
+      {/* Main Bento Grid */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: Estudar hoje */}
+        {/* Left: O que estudar hoje */}
         <section className="lg:col-span-7">
-          <GlassCard className="h-full">
-            <div className="flex items-center justify-between gap-3 pb-4">
+          <GlassCard className="flex h-full flex-col">
+            <div className="flex items-start justify-between gap-3 pb-4">
               <div className="min-w-0">
                 <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                  Estudar hoje
+                  O que estudar hoje
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   {WEEKDAY_FULL[todayWeekday]}
-                  {totalToday > 0
-                    ? ` · ${totalToday} ${totalToday === 1 ? "bloco" : "blocos"} · ${formatMinutesAsHours(totalTodayMinutes)}`
-                    : " · Nenhum bloco planejado"}
+                  {todayBlocks.length > 0
+                    ? ` · ${completedTodayCount}/${todayBlocks.length} concluídos${
+                        remainingTodayMinutes > 0
+                          ? ` · ${formatMinutesAsHours(remainingTodayMinutes)} restantes`
+                          : " · Tudo concluído"
+                      }`
+                    : " · Nenhum bloco planejado para hoje"}
                 </p>
               </div>
 
@@ -360,16 +307,16 @@ export function OverviewModule() {
             </div>
 
             {todayBlocks.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.10] px-5 py-10 text-center dark:border-white/[0.10]">
+              <div className="cs-subcard flex flex-1 flex-col items-center justify-center rounded-2xl px-5 py-12 text-center">
                 <CalendarDays
                   className="h-8 w-8 text-[var(--text-muted)]"
                   aria-hidden="true"
                 />
                 <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
-                  Nenhum bloco planejado para hoje
+                  Nenhum bloco agendado para hoje
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
-                  Adicione blocos no seu plano semanal para iniciar sessões de foco com um clique.
+                  Organize seu plano semanal ou gere blocos automaticamente no cronograma.
                 </p>
                 <button
                   type="button"
@@ -381,7 +328,7 @@ export function OverviewModule() {
                 </button>
               </div>
             ) : (
-              <ul className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
+              <ul className="space-y-2.5">
                 {todayBlocks.map((block) => {
                   const subject = subjectById.get(block.subjectId);
                   const subjectColor = subject?.color ?? "#8B5CF6";
@@ -390,40 +337,20 @@ export function OverviewModule() {
                   return (
                     <li
                       key={block.id}
-                      className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                      className="cs-subcard flex flex-col gap-3 rounded-2xl p-3.5 transition-colors hover:border-slate-900/[0.14] dark:hover:border-white/[0.14] sm:flex-row sm:items-center sm:justify-between sm:px-4"
                     >
-                      <div className="flex min-w-0 items-start gap-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleStudyBlock(block.id)}
-                          aria-pressed={block.completed}
-                          aria-label={
-                            block.completed
-                              ? `Desmarcar bloco de ${subjectName}`
-                              : `Concluir bloco de ${subjectName}`
-                          }
-                          className={[
-                            "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors",
-                            block.completed
-                              ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                              : "border-black/[0.18] bg-transparent hover:border-black/[0.35] dark:border-white/[0.20] dark:hover:border-white/[0.40]",
-                          ].join(" ")}
-                        >
-                          {block.completed && (
-                            <Check className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />
-                          )}
-                        </button>
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span
+                          className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: subjectColor }}
+                          aria-hidden="true"
+                        />
 
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: subjectColor }}
-                              aria-hidden="true"
-                            />
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                             <span
                               className={[
-                                "truncate text-sm font-medium transition-opacity",
+                                "truncate text-sm font-medium",
                                 block.completed
                                   ? "text-[var(--text-muted)] line-through"
                                   : "text-[var(--text-primary)]",
@@ -431,12 +358,34 @@ export function OverviewModule() {
                             >
                               {subjectName}
                             </span>
-                            <span className="inline-flex items-center rounded-full border border-black/[0.08] bg-black/[0.03] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] dark:border-white/[0.09] dark:bg-white/[0.05]">
+
+                            <span className="inline-flex items-center rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] dark:border-white/[0.09] dark:bg-white/[0.05]">
                               {STUDY_BLOCK_TYPE_LABELS[block.type]}
                             </span>
-                            <span className="text-xs text-[var(--text-muted)] tabular-nums">
+
+                            <span className="tabular-nums text-xs text-[var(--text-muted)]">
                               {block.durationMin} min
                             </span>
+
+                            {block.pinnedForToday && !block.completed && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-2 py-0.5 text-[11px] font-medium text-slate-950 dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white">
+                                <Pin className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>Hoje</span>
+                              </span>
+                            )}
+
+                            {block.overdue && !block.completed && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-600 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-400">
+                                <AlertCircle className="h-2.5 w-2.5" aria-hidden="true" />
+                                <span>Atrasado</span>
+                              </span>
+                            )}
+
+                            {block.isSpacedReview && (
+                              <span className="inline-flex items-center rounded-full border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/10 dark:text-violet-300">
+                                Rev. 1/7/30d
+                              </span>
+                            )}
                           </div>
 
                           {block.topic && (
@@ -444,7 +393,7 @@ export function OverviewModule() {
                               className={[
                                 "mt-1 truncate text-xs",
                                 block.completed
-                                  ? "text-[var(--text-muted)] line-through opacity-75"
+                                  ? "text-[var(--text-muted)] line-through"
                                   : "text-[var(--text-secondary)]",
                               ].join(" ")}
                             >
@@ -454,7 +403,27 @@ export function OverviewModule() {
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center justify-end pl-8 sm:pl-0">
+                      <div className="flex shrink-0 items-center justify-end gap-2 pl-5 sm:pl-0">
+                        <button
+                          type="button"
+                          onClick={() => toggleStudyBlock(block.id)}
+                          aria-pressed={block.completed}
+                          aria-label={
+                            block.completed
+                              ? `Desmarcar conclusão de ${subjectName}`
+                              : `Concluir bloco de ${subjectName}`
+                          }
+                          className={[
+                            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                            block.completed
+                              ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                              : "border-[#E4E6EF] bg-transparent text-[var(--text-secondary)] hover:border-slate-900/[0.16] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:hover:border-white/[0.20]",
+                          ].join(" ")}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{block.completed ? "Concluído" : "Concluir"}</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() =>
@@ -463,12 +432,13 @@ export function OverviewModule() {
                               type: block.type,
                               topic: block.topic,
                               durationMin: block.durationMin,
+                              blockId: block.id,
                             })
                           }
-                          className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.09] bg-black/[0.03] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-black/[0.16] hover:bg-black/[0.07] dark:border-white/[0.10] dark:bg-white/[0.05] dark:hover:border-white/[0.18] dark:hover:bg-white/[0.10]"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 py-1.5 text-xs font-medium text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
                         >
                           <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                          <span>Focar</span>
+                          <span>Estudar agora</span>
                         </button>
                       </div>
                     </li>
@@ -479,13 +449,82 @@ export function OverviewModule() {
           </GlassCard>
         </section>
 
-        {/* Right: Progresso nas matérias + Próximas provas */}
+        {/* Right Column: Progresso da semana + Próximas provas & revisões */}
         <div className="flex flex-col gap-5 lg:col-span-5">
-          {/* Progresso nas matérias */}
+          {/* Card: Progresso da semana */}
           <GlassCard>
             <div className="flex items-center justify-between gap-3 pb-4">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+                  Progresso da semana
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Semana {state.profile.weekNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModule("performance")}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+              >
+                <span>Desempenho</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+              <ProgressRing
+                value={weeklyBlocksPercent}
+                size={104}
+                strokeWidth={8}
+                label={`${weeklyBlocksPercent}%`}
+                sublabel="blocos"
+              />
+
+              <div className="w-full min-w-0 flex-1 space-y-3">
+                <div className="cs-subcard rounded-2xl px-3.5 py-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs text-[var(--text-secondary)]">
+                      Horas estudadas
+                    </span>
+                    <span className="tabular-nums text-xs font-medium text-[var(--text-muted)]">
+                      {weeklyHoursPercent}% da meta
+                    </span>
+                  </div>
+                  <p className="mt-1 font-display text-base font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+                    {formatMinutesAsHours(weeklyNetMinutes)}{" "}
+                    <span className="text-xs font-normal text-[var(--text-muted)]">
+                      / {formatMinutesAsHours(weeklyGoalMinutes)}
+                    </span>
+                  </p>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${weeklyHoursPercent}%`,
+                        backgroundColor: "var(--accent-lime-fill)",
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="cs-subcard flex items-center justify-between rounded-2xl px-3.5 py-2.5 text-xs">
+                  <span className="text-[var(--text-secondary)]">
+                    Blocos concluídos
+                  </span>
+                  <span className="tabular-nums font-semibold text-[var(--text-primary)]">
+                    {completedWeeklyBlocks} de {totalWeeklyBlocks}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </GlassCard>
+
+          {/* Card: Próximas provas & revisões */}
+          <GlassCard className="flex flex-1 flex-col gap-5">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Progresso nas matérias
+                Próximas provas &amp; revisões
               </h2>
               <button
                 type="button"
@@ -497,156 +536,335 @@ export function OverviewModule() {
               </button>
             </div>
 
-            {state.subjects.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.10] px-4 py-7 text-center dark:border-white/[0.10]">
-                <BookOpen
-                  className="h-6 w-6 text-[var(--text-muted)]"
-                  aria-hidden="true"
-                />
-                <p className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
-                  Nenhuma matéria cadastrada
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveModule("subjects")}
-                  className="mt-3 inline-flex items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 py-1.5 text-xs font-medium text-slate-950 transition-colors hover:bg-slate-900/[0.12] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.16]"
-                >
-                  <span>Adicionar matérias</span>
-                </button>
+            {/* Top List: Upcoming Exams / Trabalhos / Simulados */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Avaliações próximas</span>
+                </span>
+                <span className="tabular-nums text-[var(--text-muted)]">
+                  {upcomingExams.length}
+                </span>
               </div>
-            ) : (
-              <ul className="space-y-3.5">
-                {state.subjects.map((subject) => {
-                  const totalTopics = subject.topics.length;
-                  const masteredTopics = subject.topics.filter(
-                    (topic) => topic.completed
-                  ).length;
-                  const pct =
-                    totalTopics > 0
-                      ? Math.round((masteredTopics / totalTopics) * 100)
-                      : 0;
 
-                  return (
-                    <li key={subject.id} className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <div className="flex min-w-0 items-center gap-2">
+              {upcomingExams.length === 0 ? (
+                <div className="cs-subcard flex items-center gap-3 rounded-2xl px-3.5 py-3 text-xs text-[var(--text-secondary)]">
+                  <BookOpen
+                    className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
+                    aria-hidden="true"
+                  />
+                  <span>Nenhuma prova ou entrega futura cadastrada.</span>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {upcomingExams.slice(0, 4).map((exam) => {
+                    const isUrgent = exam.daysLeft <= 7;
+                    return (
+                      <li
+                        key={exam.id}
+                        className="cs-subcard flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: exam.subject.color }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+                              {exam.title}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-4 text-xs text-[var(--text-muted)]">
+                            <span className="truncate">{exam.subject.name}</span>
+                            <span>·</span>
+                            <span className="tabular-nums">
+                              {formatShortPtBrDate(exam.date)}
+                            </span>
+                            <span
+                              className={`inline-flex items-center rounded-full border px-1.5 py-0 text-[10px] font-medium ${EXAM_KIND_STYLES[exam.kind]}`}
+                            >
+                              {EXAM_KIND_LABELS[exam.kind]}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="inline-flex items-center rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] tabular-nums dark:border-white/[0.10] dark:bg-white/[0.05]">
+                            Peso {exam.weight}
+                          </span>
                           <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: subject.color }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate font-medium text-[var(--text-primary)]">
-                            {subject.name}
+                            className={[
+                              "tabular-nums text-[11px] font-medium",
+                              isUrgent
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-[var(--text-secondary)]",
+                            ].join(" ")}
+                          >
+                            {formatExamCountdown(exam.daysLeft)}
                           </span>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2 text-xs tabular-nums">
-                          <span className="text-[var(--text-muted)]">
-                            {masteredTopics}/{totalTopics}
-                          </span>
-                          <span className="w-9 text-right font-medium text-[var(--text-secondary)]">
-                            {pct}%
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.07]">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${pct}%`,
-                            backgroundColor: subject.color,
-                          }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </GlassCard>
-
-          {/* Próximas provas */}
-          <GlassCard>
-            <div className="flex items-center justify-between gap-3 pb-4">
-              <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                Próximas provas
-              </h2>
-              <button
-                type="button"
-                onClick={() => setActiveModule("schedule")}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
-              >
-                <span>Cronograma</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
-            {upcomingEvents.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.10] px-4 py-7 text-center dark:border-white/[0.10]">
-                <CalendarClock
-                  className="h-6 w-6 text-[var(--text-muted)]"
-                  aria-hidden="true"
-                />
-                <p className="mt-2.5 text-sm font-medium text-[var(--text-primary)]">
-                  Nenhum evento próximo
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Cadastre provas, entregas e simulados no calendário.
-                </p>
+            {/* Divider */}
+            <div className="h-px bg-[#E4E6EF] dark:bg-white/[0.08]" />
+
+            {/* Bottom List: Spaced Reviews 1/7/30d */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--text-secondary)]">
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Revisões espaçadas (1/7/30d)</span>
+                </span>
+                <span className="tabular-nums text-[var(--text-muted)]">
+                  {dueReviewsCount > 0
+                    ? `${dueReviewsCount} pendente${dueReviewsCount === 1 ? "" : "s"}`
+                    : `${sortedReviews.length} na fila`}
+                </span>
               </div>
-            ) : (
-              <ul className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                {upcomingEvents.slice(0, 5).map((event) => {
-                  const daysLeft = diffDaysBetweenKeys(todayKey, event.date);
-                  const subject = event.subjectId
-                    ? subjectById.get(event.subjectId)
-                    : undefined;
 
-                  return (
-                    <li
-                      key={event.id}
-                      className="flex items-center justify-between gap-3 py-3 first:pt-0.5 last:pb-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-[var(--text-primary)]">
-                            {event.title}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
-                          <span className="tabular-nums">
-                            {formatShortPtBrDate(event.date)}
-                          </span>
-                          {subject && (
-                            <span className="inline-flex items-center gap-1.5 truncate">
-                              <span
-                                className="h-2 w-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: subject.color }}
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">{subject.name}</span>
+              {sortedReviews.length === 0 ? (
+                <div className="cs-subcard flex items-center gap-3 rounded-2xl px-3.5 py-3 text-xs text-[var(--text-secondary)]">
+                  <Check
+                    className="h-4 w-4 shrink-0 text-[var(--accent-lime-text)]"
+                    aria-hidden="true"
+                  />
+                  <span>Nenhuma revisão espaçada pendente no momento.</span>
+                </div>
+              ) : (
+                <ul className="space-y-2">
+                  {sortedReviews.slice(0, 4).map(({ review, subject, daysUntil, stepDays }) => {
+                    const isOverdue = daysUntil < 0;
+                    const isDueToday = daysUntil === 0;
+                    const statusClass = isOverdue
+                      ? "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:border-rose-400/25 dark:bg-rose-400/10 dark:text-rose-400"
+                      : isDueToday
+                        ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300"
+                        : "border-[#E4E6EF] bg-slate-900/[0.04] text-[var(--text-secondary)] dark:border-white/[0.10] dark:bg-white/[0.05]";
+
+                    return (
+                      <li
+                        key={review.id}
+                        className="cs-subcard flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: subject?.color ?? "#8B5CF6" }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+                              {review.topic}
                             </span>
-                          )}
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-4 text-xs text-[var(--text-muted)]">
+                            <span className="truncate">
+                              {subject?.name ?? "Matéria"}
+                            </span>
+                            <span>·</span>
+                            <span className="tabular-nums">Ciclo {stepDays}d</span>
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0 text-[10px] font-medium tabular-nums ${statusClass}`}
+                            >
+                              {formatReviewCountdown(daysUntil)}
+                            </span>
+                          </div>
                         </div>
-                      </div>
 
-                      <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${EVENT_KIND_STYLES[event.kind]}`}
+                        <button
+                          type="button"
+                          onClick={() => completeReview(review.id)}
+                          aria-label={`Concluir revisão de ${review.topic}`}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-900/[0.12] bg-slate-900/[0.06] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-slate-900/[0.12] dark:border-white/[0.12] dark:bg-white/[0.08] dark:hover:bg-white/[0.14]"
                         >
-                          {CALENDAR_EVENT_KIND_LABELS[event.kind]}
-                        </span>
-                        <span className="text-[11px] font-medium text-[var(--text-secondary)] tabular-nums">
-                          {formatCompactCountdown(daysLeft)}
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>Concluir</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           </GlassCard>
         </div>
       </div>
+
+      {/* Full-Width 365-Day Heatmap de constância */}
+      <GlassCard padding="md" className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+              Heatmap de constância
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Últimos 365 dias · Total acumulado:{" "}
+              <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                {formatMinutesAsHours(yearTotalMinutes)}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1 text-xs font-medium text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+              <Flame
+                className="h-3.5 w-3.5 text-[var(--accent-lime-text)]"
+                aria-hidden="true"
+              />
+              <span className="tabular-nums">
+                Sequência: {streakStats.currentStreak}d
+              </span>
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+              <Trophy className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              <span className="tabular-nums">Recorde: {streakStats.bestStreak}d</span>
+            </span>
+          </div>
+        </div>
+
+        {/* 53-week x 7-day matrix: fits 100% desktop width with ZERO horizontal scroll */}
+        <div
+          className="max-lg:overflow-x-auto max-lg:pb-1 lg:overflow-visible"
+          onMouseLeave={() => setActiveCell(null)}
+        >
+          <div className="w-full space-y-1.5 max-lg:min-w-[720px] lg:min-w-0">
+            {/* Month Labels */}
+            <div className="grid grid-cols-[26px_minmax(0,1fr)] gap-2">
+              <div aria-hidden="true" />
+              <div
+                className="grid gap-[3px]"
+                style={{ gridTemplateColumns: "repeat(53, minmax(0, 1fr))" }}
+              >
+                {heatmap.weeks.map((_, weekIdx) => {
+                  const label = heatmap.monthMarkers.get(weekIdx);
+                  return (
+                    <div
+                      key={weekIdx}
+                      className="h-3.5 overflow-visible whitespace-nowrap text-[10px] leading-none text-[var(--text-muted)]"
+                    >
+                      {label ?? ""}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Matrix Grid */}
+            <div className="grid grid-cols-[26px_minmax(0,1fr)] gap-2">
+              <div className="grid grid-rows-7 gap-[3px]">
+                {HEATMAP_WEEKDAYS.map((dayLabel, idx) => (
+                  <span
+                    key={idx}
+                    className="flex items-center text-[10px] leading-none text-[var(--text-muted)]"
+                  >
+                    {dayLabel}
+                  </span>
+                ))}
+              </div>
+
+              <div
+                role="group"
+                aria-label="Heatmap de constância dos últimos 365 dias"
+                className="grid gap-[3px]"
+                style={{ gridTemplateColumns: "repeat(53, minmax(0, 1fr))" }}
+              >
+                {heatmap.weeks.map((week, weekIdx) => (
+                  <div key={weekIdx} className="flex flex-col gap-[3px]">
+                    {week.map((cell) => {
+                      const mins = cell.isFuture
+                        ? 0
+                        : (minutesByDate[cell.dateKey] ?? 0);
+                      const level = getIntensityLevel(mins);
+                      const isToday = cell.dateKey === todayKey;
+                      const isSelected = activeCell?.dateKey === cell.dateKey;
+
+                      const ariaLabel = cell.isFuture
+                        ? `${cell.formattedDate}: data futura`
+                        : mins > 0
+                          ? `${cell.formattedDate}: ${formatMinutesAsHours(mins)}`
+                          : `${cell.formattedDate}: Sem registro`;
+
+                      return (
+                        <button
+                          key={cell.dateKey}
+                          type="button"
+                          aria-label={ariaLabel}
+                          onMouseEnter={() => setActiveCell(cell)}
+                          onFocus={() => setActiveCell(cell)}
+                          onClick={() => setActiveCell(cell)}
+                          className={[
+                            "aspect-square w-full rounded-[3px] transition-colors",
+                            cell.isFuture
+                              ? "cursor-default bg-slate-200/40 opacity-50 dark:bg-white/[0.02]"
+                              : `${HEATMAP_LEVEL_CLASSES[level]} hover:ring-1 hover:ring-slate-900/35 dark:hover:ring-white/55`,
+                            isToday
+                              ? "ring-1 ring-slate-900/45 dark:ring-white/55"
+                              : "",
+                            isSelected && !cell.isFuture
+                              ? "ring-1 ring-slate-950/65 dark:ring-white/80"
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                        />
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Readout + Legend */}
+        <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            aria-live="polite"
+            className="flex min-h-[20px] items-center gap-2 text-xs text-[var(--text-secondary)]"
+          >
+            {activeCell ? (
+              <>
+                <span className="font-medium text-[var(--text-primary)]">
+                  {activeCell.formattedDate}
+                </span>
+                <span className="text-[var(--text-muted)]">·</span>
+                <span className="tabular-nums font-semibold text-[var(--text-primary)]">
+                  {activeCell.isFuture
+                    ? "Data futura"
+                    : activeCellMinutes > 0
+                      ? `${formatMinutesAsHours(activeCellMinutes)} estudados`
+                      : "Sem registro"}
+                </span>
+              </>
+            ) : (
+              <span className="text-[var(--text-muted)]">
+                Passe o cursor ou clique em um dia para ver o tempo estudado
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 text-[11px] text-[var(--text-muted)]">
+            <span>Menos</span>
+            <div className="flex items-center gap-1" aria-hidden="true">
+              {HEATMAP_LEVEL_CLASSES.map((cls, idx) => (
+                <span
+                  key={idx}
+                  className={`h-2.5 w-2.5 rounded-[2px] ${cls}`}
+                />
+              ))}
+            </div>
+            <span>Mais</span>
+          </div>
+        </div>
+      </GlassCard>
     </div>
   );
 }

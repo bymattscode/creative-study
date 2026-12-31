@@ -17,7 +17,7 @@ interface DotPoint {
 }
 
 const SPACING = 30;
-const INTERACTION_RADIUS = 128;
+const INTERACTION_RADIUS = 132;
 const PUSH_STRENGTH = 14;
 const SPRING_K = 0.085;
 const DAMPING = 0.8;
@@ -79,11 +79,11 @@ export function InteractiveBackground({
       ctx.clearRect(0, 0, width, height);
       const isDark = themeRef.current === "dark";
       const baseColor = isDark
-        ? "rgba(167, 139, 250, 0.14)"
-        : "rgba(100, 116, 139, 0.18)";
+        ? "rgba(255, 255, 255, 0.055)"
+        : "rgba(15, 23, 42, 0.085)";
       const activeColor = isDark
         ? "rgba(196, 181, 253, 0.34)"
-        : "rgba(109, 40, 217, 0.32)";
+        : "rgba(109, 40, 217, 0.28)";
 
       let stillMoving = false;
       const radiusSq = INTERACTION_RADIUS * INTERACTION_RADIUS;

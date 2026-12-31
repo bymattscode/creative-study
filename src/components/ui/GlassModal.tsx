@@ -44,6 +44,7 @@ export function GlassModal({
     () => false
   );
   const dialogRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
   const descriptionId = useId();
@@ -64,6 +65,12 @@ export function GlassModal({
     const focusTimer = window.setTimeout(() => {
       const container = dialogRef.current;
       if (!container) return;
+      const bodyFocusables =
+        bodyRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      if (bodyFocusables && bodyFocusables.length > 0) {
+        bodyFocusables[0].focus();
+        return;
+      }
       const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       if (focusables.length > 0) {
         focusables[0].focus();
@@ -132,7 +139,7 @@ export function GlassModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 bg-black/55 backdrop-blur-sm dark:bg-black/72"
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-md dark:bg-[#05050B]/60"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -149,16 +156,14 @@ export function GlassModal({
             exit={{ opacity: 0, y: 14, scale: 0.98 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
             className={[
-              "relative z-10 flex w-full flex-col overflow-hidden",
+              "app-modal-surface relative z-10 flex w-full flex-col overflow-hidden",
               "max-h-[90dvh] sm:max-h-[85dvh]",
               "rounded-t-3xl sm:rounded-3xl",
-              "bg-white/95 dark:bg-[#0B0D14]/95 backdrop-blur-xl",
-              "border border-black/[0.08] dark:border-white/[0.10] shadow-2xl",
               maxWidthClass,
             ].join(" ")}
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-black/[0.08] px-5 py-4 dark:border-white/[0.08] sm:px-6">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-[#E4E6EF] px-5 py-4 dark:border-white/[0.08] sm:px-6">
               <div className="min-w-0">
                 <h2
                   id={titleId}
@@ -180,20 +185,21 @@ export function GlassModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar janela"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-transparent text-[var(--text-secondary)] transition-colors hover:border-black/[0.08] hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:border-white/[0.10] dark:hover:bg-white/[0.07]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-transparent text-[var(--text-secondary)] transition-colors hover:border-[#E4E6EF] hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:border-white/[0.10] dark:hover:bg-white/[0.07]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div
+              ref={bodyRef}
               className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6 ${bodyClassName}`}
             >
               {children}
             </div>
 
             {footer && (
-              <div className="shrink-0 border-t border-black/[0.08] px-5 py-4 dark:border-white/[0.08] sm:px-6">
+              <div className="shrink-0 border-t border-[#E4E6EF] px-5 py-4 dark:border-white/[0.08] sm:px-6">
                 {footer}
               </div>
             )}
