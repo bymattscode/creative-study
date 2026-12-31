@@ -42,10 +42,10 @@ const HEATMAP_WEEKDAYS = ["Seg", "", "Qua", "", "Sex", "", "Dom"] as const;
 
 const HEATMAP_LEVEL_CLASSES = [
   "bg-slate-200/80 dark:bg-white/[0.05]",
-  "bg-lime-200 dark:bg-[#BEF264]/25",
-  "bg-lime-300 dark:bg-[#BEF264]/50",
-  "bg-lime-500 dark:bg-[#BEF264]/75",
-  "bg-[#65A30D] dark:bg-[#BEF264]",
+  "bg-lime-200 dark:bg-[#B8FF00]/25",
+  "bg-lime-300 dark:bg-[#B8FF00]/50",
+  "bg-lime-500 dark:bg-[#B8FF00]/75",
+  "bg-[#65A30D] dark:bg-[#B8FF00]",
 ] as const;
 
 const EXAM_KIND_STYLES: Record<ExamKind, string> = {
@@ -266,7 +266,7 @@ export function OverviewModule() {
           <button
             type="button"
             onClick={() => setActiveModule("studio")}
-            className="inline-flex items-center gap-2 rounded-full bg-[#BEF264] px-5 py-2.5 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>Iniciar foco</span>

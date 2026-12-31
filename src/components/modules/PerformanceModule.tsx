@@ -522,7 +522,7 @@ export function PerformanceModule() {
         <button
           type="button"
           onClick={() => setIsQuestionModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 self-start rounded-full bg-[#BEF264] px-4 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] sm:self-auto"
+          className="inline-flex items-center justify-center gap-2 self-start rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] sm:self-auto"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Registrar questões</span>
@@ -1009,7 +1009,7 @@ export function PerformanceModule() {
               type="submit"
               form={QUESTION_FORM_ID}
               disabled={state.subjects.length === 0}
-              className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Salvar registro
             </button>

@@ -1,84 +1,86 @@
+"use client";
+
 import React from "react";
+import { useTheme } from "@/context/ThemeContext";
 
 export interface FluidSilkBackdropProps {
+  variant?: "hero" | "card" | "cta";
   className?: string;
 }
 
-export function FluidSilkBackdrop({ className = "" }: FluidSilkBackdropProps) {
+export function FluidSilkBackdrop({
+  variant = "hero",
+  className = "",
+}: FluidSilkBackdropProps) {
+  const { theme } = useTheme();
+  const isLight = theme === "light";
+
   return (
     <div
       aria-hidden="true"
-      className={[
-        "pointer-events-none absolute inset-0 -z-10 overflow-hidden select-none",
-        className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      className={`pointer-events-none absolute inset-0 overflow-hidden select-none ${className}`}
     >
-      {/* Primary deep purple silk wave */}
-      <div className="cs-silk-layer-a absolute -top-24 -left-16 h-[480px] w-[720px] sm:h-[540px] sm:w-[920px] opacity-65 dark:opacity-55">
-        <svg
-          viewBox="0 0 920 540"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="h-full w-full blur-3xl"
-        >
-          <defs>
-            <linearGradient
-              id="cs-silk-grad-a"
-              x1="0%"
-              y1="0%"
-              x2="100%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor="#6D28D9" stopOpacity="0.22" />
-              <stop offset="52%" stopColor="#4C1D95" stopOpacity="0.16" />
-              <stop offset="100%" stopColor="#334155" stopOpacity="0.06" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M42 290C156 138 352 68 552 128C716 177 826 276 892 384C754 454 558 494 374 446C212 404 94 366 42 290Z"
-            fill="url(#cs-silk-grad-a)"
-          />
-        </svg>
-      </div>
-
-      {/* Secondary cool slate and muted violet ribbon */}
-      <div className="cs-silk-layer-b absolute -right-24 top-12 h-[440px] w-[680px] sm:h-[520px] sm:w-[860px] opacity-55 dark:opacity-45">
-        <svg
-          viewBox="0 0 860 520"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="h-full w-full blur-3xl"
-        >
-          <defs>
-            <linearGradient
-              id="cs-silk-grad-b"
-              x1="100%"
-              y1="0%"
-              x2="0%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor="#475569" stopOpacity="0.20" />
-              <stop offset="55%" stopColor="#5B21B6" stopOpacity="0.14" />
-              <stop offset="100%" stopColor="#1E293B" stopOpacity="0.05" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M820 144C690 76 508 92 346 184C198 268 106 336 44 434C194 466 414 454 584 374C712 314 788 236 820 144Z"
-            fill="url(#cs-silk-grad-b)"
-          />
-        </svg>
-      </div>
-
-      {/* Subtle top-to-bottom fade into page canvas */}
+      {/* Primary flowing deep-purple silk ribbon */}
       <div
-        className="absolute inset-x-0 bottom-0 h-32"
+        className="cl-silk-layer-a absolute -inset-[22%] rounded-[44%]"
         style={{
-          background:
-            "linear-gradient(to bottom, transparent 0%, var(--bg-canvas) 100%)",
+          background: isLight
+            ? variant === "card"
+              ? "radial-gradient(62% 54% at 28% 30%, rgba(124, 58, 237, 0.22) 0%, rgba(167, 139, 250, 0.12) 44%, transparent 72%), radial-gradient(50% 48% at 78% 72%, rgba(109, 40, 217, 0.16) 0%, transparent 70%)"
+              : "radial-gradient(58% 52% at 24% 34%, rgba(124, 58, 237, 0.16) 0%, rgba(167, 139, 250, 0.08) 46%, transparent 74%), radial-gradient(48% 44% at 80% 62%, rgba(109, 40, 217, 0.12) 0%, transparent 72%)"
+            : variant === "card"
+              ? "radial-gradient(64% 56% at 24% 26%, rgba(124, 58, 237, 0.44) 0%, rgba(76, 29, 149, 0.28) 42%, transparent 74%), radial-gradient(52% 48% at 82% 76%, rgba(46, 16, 101, 0.56) 0%, rgba(76, 29, 149, 0.2) 48%, transparent 76%)"
+              : "radial-gradient(60% 52% at 22% 32%, rgba(76, 29, 149, 0.36) 0%, rgba(46, 16, 101, 0.2) 46%, transparent 74%), radial-gradient(50% 46% at 78% 66%, rgba(124, 58, 237, 0.22) 0%, transparent 72%)",
+          filter: "blur(42px)",
         }}
       />
+
+      {/* Counter-drifting silk reflection in deep purple and neutral slate */}
+      <div
+        className="cl-silk-layer-b absolute -inset-[18%] rounded-[48%]"
+        style={{
+          background: isLight
+            ? "radial-gradient(44% 38% at 76% 24%, rgba(124, 58, 237, 0.14) 0%, rgba(148, 163, 184, 0.1) 46%, transparent 72%), radial-gradient(48% 42% at 32% 78%, rgba(148, 163, 184, 0.16) 0%, transparent 70%)"
+            : "radial-gradient(44% 38% at 76% 22%, rgba(124, 58, 237, 0.2) 0%, rgba(76, 29, 149, 0.14) 46%, transparent 72%), radial-gradient(50% 44% at 30% 80%, rgba(76, 29, 149, 0.3) 0%, transparent 72%)",
+          filter: "blur(46px)",
+        }}
+      />
+
+      {/* Crisp geometric silk contour ribbons */}
+      <svg
+        viewBox="0 0 800 500"
+        fill="none"
+        preserveAspectRatio="xMidYMid slice"
+        className="absolute inset-0 h-full w-full opacity-60 dark:opacity-55"
+      >
+        <path
+          d="M-40 360 C 160 210, 340 430, 560 250 C 670 160, 750 180, 840 120"
+          stroke={
+            isLight
+              ? "rgba(109, 40, 217, 0.14)"
+              : "rgba(167, 139, 250, 0.16)"
+          }
+          strokeWidth="1.25"
+        />
+        <path
+          d="M-60 410 C 180 260, 370 460, 600 280 C 700 200, 770 220, 850 170"
+          stroke={
+            isLight
+              ? "rgba(100, 116, 139, 0.12)"
+              : "rgba(124, 58, 237, 0.14)"
+          }
+          strokeWidth="1"
+        />
+        <path
+          d="M-20 130 C 190 220, 410 40, 630 160 C 720 210, 780 180, 840 140"
+          stroke={
+            isLight
+              ? "rgba(15, 23, 42, 0.07)"
+              : "rgba(255, 255, 255, 0.07)"
+          }
+          strokeWidth="1"
+        />
+      </svg>
     </div>
   );
 }

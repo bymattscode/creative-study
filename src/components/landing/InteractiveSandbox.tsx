@@ -7,7 +7,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowUpRight,
   Check,
@@ -52,6 +52,7 @@ interface InteractiveSandboxProps {
 function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
   const { activeModule, isSettingsOpen, isTutorialOpen, resetSandbox } =
     useStudy();
+  const prefersReducedMotion = useReducedMotion();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [justReset, setJustReset] = useState(false);
@@ -92,9 +93,12 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
 
   useEffect(() => {
     if (viewportRef.current) {
-      viewportRef.current.scrollTo({ top: 0, behavior: "smooth" });
+      viewportRef.current.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
     }
-  }, [activeModule]);
+  }, [activeModule, prefersReducedMotion]);
 
   const handleReset = () => {
     resetSandbox();
@@ -117,11 +121,11 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
       ].join(" ")}
     >
       {/* Slim frosted chrome bar */}
-      <div className="glass-surface flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-none border-x-0 border-t-0 border-b border-[#E4E6EF] px-3.5 py-2.5 shadow-none dark:border-white/[0.08] sm:px-5">
+      <div className="relative z-20 flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#E4E6EF] bg-[var(--surface-glass-strong)] px-3.5 py-2.5 dark:border-white/[0.08] sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--accent-purple-border)] bg-[var(--accent-purple-soft)] px-2.5 py-1 text-xs font-display font-semibold text-[var(--accent-purple-text)]">
             <span
-              className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400"
+              className="h-1.5 w-1.5 rounded-full bg-[var(--accent-lime-fill)]"
               aria-hidden="true"
             />
             <span>Simulador interativo</span>
@@ -135,7 +139,7 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
           <button
             type="button"
             onClick={handleReset}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
           >
             {justReset ? (
               <>
@@ -159,7 +163,7 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
             aria-label={
               isFullscreen ? "Fechar tela cheia" : "Abrir simulador em tela cheia"
             }
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
           >
             {isFullscreen ? (
               <>
@@ -181,7 +185,7 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
                 setIsFullscreen(false);
                 onEnterApp();
               }}
-              className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18] cursor-pointer"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:hover:bg-white/[0.18] active:scale-[0.98] px-3.5 text-xs font-display font-semibold text-slate-950 dark:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>Abrir app grátis</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -190,33 +194,65 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
         </div>
       </div>
 
-      {/* Scrollable interactive workspace viewport */}
+      {/* Anchored atmospheric backdrop + scrollable interactive workspace viewport */}
       <div
-        ref={viewportRef}
         className={[
-          "study-atmosphere relative overflow-y-auto overscroll-contain",
-          isFullscreen ? "min-h-0 flex-1" : "h-[640px] sm:h-[720px]",
+          "relative overflow-hidden",
+          isFullscreen
+            ? "study-atmosphere min-h-0 flex-1"
+            : "bg-[var(--bg-canvas)]/82 h-[640px] sm:h-[720px]",
         ].join(" ")}
       >
-        <div className="pt-3">
-          <TopNav />
+        {/* Subtle fluted vertical beams and deep purple ambience matching the main app */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+        >
+          <div className="atmospheric-beams absolute inset-0 opacity-90" />
+          <div
+            className="absolute -top-24 left-1/4 h-72 w-96 rounded-full blur-3xl opacity-25 dark:opacity-35"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(124,58,237,0.45) 0%, rgba(76,29,149,0.18) 55%, transparent 75%)",
+            }}
+          />
+          <div
+            className="absolute -bottom-24 right-1/4 h-72 w-96 rounded-full blur-3xl opacity-20 dark:opacity-30"
+            style={{
+              background:
+                "radial-gradient(circle, rgba(91,33,182,0.4) 0%, rgba(46,16,101,0.15) 55%, transparent 75%)",
+            }}
+          />
         </div>
 
-        <div className="mx-auto w-full max-w-6xl px-3.5 pb-12 pt-6 sm:px-6 lg:pb-10">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={activeModule}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {renderSandboxModule(activeModule)}
-            </motion.div>
-          </AnimatePresence>
-        </div>
+        <div
+          ref={viewportRef}
+          className="relative z-10 h-full overflow-y-auto overscroll-contain"
+        >
+          <div className="pt-3">
+            <TopNav />
+          </div>
 
-        <MobileDock />
+          <div className="mx-auto w-full max-w-6xl px-3.5 pb-12 pt-6 sm:px-6 lg:pb-10">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={activeModule}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0.01 }
+                    : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+                }
+              >
+                {renderSandboxModule(activeModule)}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+
+          <MobileDock />
+        </div>
       </div>
 
       <SettingsModal />
@@ -236,7 +272,7 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
             role="dialog"
             aria-modal="true"
             aria-label="Simulador interativo em tela cheia"
-            className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/55 p-0 backdrop-blur-md dark:bg-[#05050B]/75 sm:p-4"
+            className="fixed inset-0 z-[45] flex items-center justify-center bg-slate-950/55 p-0 backdrop-blur-md dark:bg-[#05050B]/75 sm:p-4"
           >
             {sandboxFrame}
           </div>,

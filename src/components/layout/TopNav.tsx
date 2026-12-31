@@ -175,7 +175,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
                 className={[
                   "relative isolate inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] transition-colors",
                   isActive
-                    ? "font-semibold text-[#050507]"
+                    ? "font-semibold text-[#09090B]"
                     : "font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
                 ].join(" ")}
               >
@@ -183,7 +183,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
                   <motion.span
                     layoutId={navPillLayoutId}
                     transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                    className="absolute inset-0 -z-10 rounded-full bg-[#BEF264] shadow-none"
+                    className="absolute inset-0 -z-10 rounded-full bg-[#B8FF00] shadow-none"
                     aria-hidden="true"
                   />
                 )}

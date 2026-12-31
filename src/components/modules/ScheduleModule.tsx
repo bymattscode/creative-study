@@ -1475,7 +1475,7 @@ export function ScheduleModule() {
               type="button"
               onClick={handleOptimizePending}
               disabled={state.subjects.length === 0}
-              className="inline-flex items-center gap-2 rounded-full bg-[#BEF264] px-4 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Otimizar Pendentes</span>
@@ -1872,7 +1872,7 @@ export function ScheduleModule() {
             <button
               type="button"
               onClick={openAddCourseModal}
-              className="inline-flex self-start items-center gap-1.5 rounded-full bg-[#BEF264] px-4 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 sm:self-auto"
+              className="inline-flex self-start items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 sm:self-auto"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Nova disciplina</span>
@@ -2205,7 +2205,7 @@ export function ScheduleModule() {
               type="submit"
               form={BLOCK_FORM_ID}
               disabled={state.subjects.length === 0}
-              className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {editingBlock ? "Salvar alterações" : "Adicionar bloco"}
             </button>
@@ -2252,7 +2252,7 @@ export function ScheduleModule() {
             <button
               type="submit"
               form={COURSE_FORM_ID}
-              className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {editingCourse ? "Salvar disciplina" : "Adicionar disciplina"}
             </button>

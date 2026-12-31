@@ -215,7 +215,7 @@ export function QuickTutorialModal({
             <button
               type="button"
               onClick={handleClose}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29]"
             >
               <span>Começar</span>
               <Check className="h-4 w-4" aria-hidden="true" />

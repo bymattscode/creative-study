@@ -51,7 +51,7 @@ const NEUTRAL_BUTTON_CLASS =
   "border border-black/[0.10] bg-black/[0.03] text-[var(--text-primary)] transition-colors hover:border-black/[0.16] hover:bg-black/[0.06] disabled:opacity-40 disabled:cursor-not-allowed dark:border-white/[0.10] dark:bg-white/[0.05] dark:hover:border-white/[0.18] dark:hover:bg-white/[0.10]";
 
 const PRIMARY_LIME_BUTTON_CLASS =
-  "bg-[#BEF264] text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] disabled:opacity-40 disabled:cursor-not-allowed";
+  "bg-[#B8FF00] text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:opacity-40 disabled:cursor-not-allowed";
 
 const EXAM_KIND_BADGE_STYLES: Record<ExamKind, string> = {
   prova:

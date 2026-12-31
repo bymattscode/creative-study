@@ -871,7 +871,7 @@ export function StudioModule() {
             <button
               type="button"
               onClick={handleToggleStartPause}
-              className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-full bg-[#BEF264] px-6 py-2.5 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+              className="inline-flex min-w-[148px] items-center justify-center gap-2 rounded-full bg-[#B8FF00] px-6 py-2.5 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29]"
             >
               {isRunning ? (
                 <>

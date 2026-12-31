@@ -77,7 +77,7 @@ function AuthModalContent({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+            className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29]"
           >
             Entendi
           </button>
@@ -128,7 +128,7 @@ function AuthModalContent({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+            className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29]"
           >
             Concluir
           </button>
@@ -408,7 +408,7 @@ function AuthModalContent({ onClose }: { onClose: () => void }) {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-full bg-[#BEF264] px-5 py-2 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
           >
             {submitting
               ? "Aguarde..."

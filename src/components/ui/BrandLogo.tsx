@@ -41,7 +41,7 @@ export function BrandLogo({ compact = false, className = "" }: BrandLogoProps) {
           strokeWidth="1.4"
           strokeLinecap="round"
         />
-        <circle cx="14" cy="8.4" r="2.2" fill="#BEF264" />
+        <circle cx="14" cy="8.4" r="2.2" fill="#B8FF00" />
       </svg>
 
       {!compact && (

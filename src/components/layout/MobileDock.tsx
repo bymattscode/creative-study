@@ -49,7 +49,7 @@ export function MobileDock({ className = "" }: MobileDockProps) {
               className={[
                 "relative isolate flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-full px-1 py-1.5 transition-colors",
                 isActive
-                  ? "text-[#050507]"
+                  ? "text-[#09090B]"
                   : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
               ].join(" ")}
             >
@@ -57,7 +57,7 @@ export function MobileDock({ className = "" }: MobileDockProps) {
                 <motion.span
                   layoutId={dockPillLayoutId}
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                  className="absolute inset-0 -z-10 rounded-full bg-[#BEF264] shadow-none"
+                  className="absolute inset-0 -z-10 rounded-full bg-[#B8FF00] shadow-none"
                   aria-hidden="true"
                 />
               )}

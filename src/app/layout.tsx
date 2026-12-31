@@ -53,7 +53,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-full bg-transparent text-[var(--text-primary)] font-sans selection:bg-[#BEF264] selection:text-[#050507]">
+      <body className="min-h-full bg-transparent text-[var(--text-primary)] font-sans selection:bg-[#B8FF00] selection:text-[#09090B]">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>
