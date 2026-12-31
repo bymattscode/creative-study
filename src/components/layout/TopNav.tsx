@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -41,9 +40,10 @@ export const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
 
 export interface TopNavProps {
   className?: string;
+  onExitToLanding?: () => void;
 }
 
-export function TopNav({ className = "" }: TopNavProps) {
+export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
   const {
     state,
     isSandbox,
@@ -324,19 +324,22 @@ export function TopNav({ className = "" }: TopNavProps) {
                     </button>
                   )}
 
-                  {!isSandbox && (
-                    <Link
-                      href="/"
+                  {!isSandbox && onExitToLanding && (
+                    <button
+                      type="button"
                       role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onExitToLanding();
+                      }}
+                      className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07] cursor-pointer"
                     >
                       <span>Voltar à landing</span>
                       <ArrowUpRight
                         className="h-3.5 w-3.5 shrink-0 opacity-70"
                         aria-hidden="true"
                       />
-                    </Link>
+                    </button>
                   )}
                 </div>
               </div>

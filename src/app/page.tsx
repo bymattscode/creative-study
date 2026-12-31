@@ -1,6 +1,6 @@
 import React from "react";
-import { LandingPage } from "@/components/landing/LandingPage";
+import { CreativeStudyApp } from "@/components/CreativeStudyApp";
 
 export default function HomePage() {
-  return <LandingPage />;
+  return <CreativeStudyApp />;
 }

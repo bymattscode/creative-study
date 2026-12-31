@@ -23,7 +23,7 @@ Sistema **100% gratuito** de organização de estudos para universitários, vest
 
 ```text
 src/
-  app/                # Rotas App Router (/ landing e /app workspace) + globals.css
+  app/                # Raiz / (Landing + App por estado), redirect /app -> / e /privacidade, /termos, /cookies
   components/
     auth/             # Modal opcional de autenticacao Supabase
     landing/          # Landing page 100% gratuita e simulador interativo
@@ -44,7 +44,7 @@ npm install
 npm run dev
 ```
 
-Acesse `http://localhost:3000` para a landing page (com simulador interativo em memória) ou `http://localhost:3000/app` para o painel completo.
+Acesse `http://localhost:3000`: a raiz `/` controla a Landing Page (com simulador interativo) e o aplicativo completo via estado React, mantendo a URL limpa sem `/app`. Apenas as 3 rotas legais (`/privacidade`, `/termos` e `/cookies`) alteram o caminho (acessos antigos a `/app` redirecionam automaticamente para `/`).
 
 ## Variáveis de ambiente (opcional para nuvem)
 

@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useCallback, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useAuth } from "@/context/AuthContext";
 import { StudyProvider, useStudy } from "@/context/StudyContext";
+import { LandingPage } from "@/components/landing/LandingPage";
 import { TopNav } from "@/components/layout/TopNav";
 import { MobileDock } from "@/components/layout/MobileDock";
 import { SettingsModal } from "@/components/settings/SettingsModal";
@@ -14,6 +16,51 @@ import { SubjectsModule } from "@/components/modules/SubjectsModule";
 import { StudioModule } from "@/components/modules/StudioModule";
 import { PerformanceModule } from "@/components/modules/PerformanceModule";
 import type { ModuleId } from "@/lib/storage";
+
+const ENTRY_STORAGE_KEY = "creative-study:in-app";
+const ENTRY_EVENT = "creative-study:entry-change";
+
+function readEntrySnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ENTRY_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function readServerEntrySnapshot(): boolean {
+  return false;
+}
+
+function subscribeEntry(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === ENTRY_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener(ENTRY_EVENT, callback);
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    window.removeEventListener(ENTRY_EVENT, callback);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function setEntryFlag(inApp: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    if (inApp) {
+      window.localStorage.setItem(ENTRY_STORAGE_KEY, "1");
+    } else {
+      window.localStorage.removeItem(ENTRY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  window.dispatchEvent(new Event(ENTRY_EVENT));
+}
 
 function renderModule(moduleId: ModuleId) {
   switch (moduleId) {
@@ -59,12 +106,16 @@ function WorkspaceSkeleton() {
   );
 }
 
-function CreativeStudyShell() {
+function CreativeStudyShell({
+  onExitToLanding,
+}: {
+  onExitToLanding: () => void;
+}) {
   const { activeModule, isHydrated } = useStudy();
 
   return (
     <div className="min-h-dvh flex flex-col pt-3">
-      <TopNav />
+      <TopNav onExitToLanding={onExitToLanding} />
 
       <main className="mx-auto w-full max-w-6xl px-4 sm:px-6 pt-6 pb-28 lg:pb-12">
         {!isHydrated ? (
@@ -93,9 +144,41 @@ function CreativeStudyShell() {
 }
 
 export function CreativeStudyApp() {
+  const { user } = useAuth();
+  const hasEnteredApp = useSyncExternalStore(
+    subscribeEntry,
+    readEntrySnapshot,
+    readServerEntrySnapshot
+  );
+
+  const isInApp = Boolean(user) || hasEnteredApp;
+
+  const handleEnterApp = useCallback(() => {
+    setEntryFlag(true);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, []);
+
+  const handleExitToLanding = useCallback(() => {
+    setEntryFlag(false);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, []);
+
+  if (!isInApp) {
+    return (
+      <>
+        <LandingPage onEnterApp={handleEnterApp} />
+        <AuthModal />
+      </>
+    );
+  }
+
   return (
     <StudyProvider>
-      <CreativeStudyShell />
+      <CreativeStudyShell onExitToLanding={handleExitToLanding} />
     </StudyProvider>
   );
 }

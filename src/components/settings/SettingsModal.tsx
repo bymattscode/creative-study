@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
@@ -19,6 +20,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useStudy, type SettingsTabId } from "@/context/StudyContext";
 import { useTheme } from "@/context/ThemeContext";
+import { useCookieConsent } from "@/context/CookieConsentContext";
 import {
   formatMinutesAsHours,
   toDateKey,
@@ -100,6 +102,7 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
   const { user, isSupabaseEnabled, authEmail, setIsAuthModalOpen, signOut } =
     useAuth();
   const { theme, setTheme } = useTheme();
+  const { openPreferences } = useCookieConsent();
 
   const [name, setName] = useState(state.profile.name);
   const [studentType, setStudentType] = useState<StudentType>(
@@ -1022,6 +1025,45 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
                 <span>{backupMessage.text}</span>
               </div>
             )}
+          </section>
+
+          <section className="space-y-2.5 border-t border-[#E4E6EF] pt-5 dark:border-white/[0.08]">
+            <p className="text-xs font-medium text-[var(--text-secondary)]">
+              Privacidade e documentos legais
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/privacidade"
+                onClick={onClose}
+                className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+              >
+                Privacidade
+              </Link>
+              <Link
+                href="/termos"
+                onClick={onClose}
+                className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+              >
+                Termos de Uso
+              </Link>
+              <Link
+                href="/cookies"
+                onClick={onClose}
+                className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+              >
+                Cookies
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  openPreferences();
+                }}
+                className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
+              >
+                Preferências de cookies
+              </button>
+            </div>
           </section>
         </div>
       )}

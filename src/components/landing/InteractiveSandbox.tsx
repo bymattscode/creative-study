@@ -7,7 +7,6 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpRight,
@@ -46,7 +45,11 @@ function renderSandboxModule(moduleId: ModuleId) {
   }
 }
 
-function SandboxWorkspace() {
+interface InteractiveSandboxProps {
+  onEnterApp?: () => void;
+}
+
+function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
   const { activeModule, isSettingsOpen, isTutorialOpen, resetSandbox } =
     useStudy();
 
@@ -171,13 +174,19 @@ function SandboxWorkspace() {
             )}
           </button>
 
-          <Link
-            href="/app"
-            className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
-          >
-            <span>Abrir app grátis</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          {onEnterApp && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsFullscreen(false);
+                onEnterApp();
+              }}
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18] cursor-pointer"
+            >
+              <span>Abrir app grátis</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -240,10 +249,10 @@ function SandboxWorkspace() {
   return sandboxFrame;
 }
 
-export function InteractiveSandbox() {
+export function InteractiveSandbox({ onEnterApp }: InteractiveSandboxProps) {
   return (
     <StudyProvider isSandbox>
-      <SandboxWorkspace />
+      <SandboxWorkspace onEnterApp={onEnterApp} />
     </StudyProvider>
   );
 }

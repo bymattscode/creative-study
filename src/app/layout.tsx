@@ -18,6 +18,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://creativestudybr.vercel.app"),
   title: {
     default: "Creative Study · Sistema gratuito de organização de estudos",
     template: "%s · Creative Study",

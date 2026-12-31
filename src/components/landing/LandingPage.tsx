@@ -21,6 +21,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import { useCookieConsent } from "@/context/CookieConsentContext";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { FluidSilkBackdrop } from "@/components/landing/FluidSilkBackdrop";
@@ -96,8 +97,13 @@ const RING_RADIUS = 26;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const RING_PROGRESS = 0.78;
 
-export function LandingPage() {
+export interface LandingPageProps {
+  onEnterApp: () => void;
+}
+
+export function LandingPage({ onEnterApp }: LandingPageProps) {
   const { toggleTheme } = useTheme();
+  const { openPreferences } = useCookieConsent();
 
   const scrollToSimulator = () => {
     const el = document.getElementById("simulador");
@@ -158,19 +164,21 @@ export function LandingPage() {
               <Moon className="block h-4 w-4 dark:hidden" aria-hidden="true" />
             </button>
 
-            <Link
-              href="/app"
-              className="hidden rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06] sm:inline-flex"
+            <button
+              type="button"
+              onClick={onEnterApp}
+              className="hidden rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.06] sm:inline-flex cursor-pointer"
             >
               Entrar
-            </Link>
+            </button>
 
-            <Link
-              href="/app"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#BEF264] px-4 text-[13px] font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+            <button
+              type="button"
+              onClick={onEnterApp}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#BEF264] px-4 text-[13px] font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] cursor-pointer"
             >
               <span>Começar gratuitamente</span>
-            </Link>
+            </button>
           </div>
         </div>
       </header>
@@ -214,13 +222,14 @@ export function LandingPage() {
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <Link
-                    href="/app"
-                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#BEF264] px-6 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+                  <button
+                    type="button"
+                    onClick={onEnterApp}
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#BEF264] px-6 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] cursor-pointer"
                   >
                     <span>Começar gratuitamente</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                  </button>
 
                   <button
                     type="button"
@@ -686,7 +695,7 @@ export function LandingPage() {
             </p>
           </div>
 
-          <InteractiveSandbox />
+          <InteractiveSandbox onEnterApp={onEnterApp} />
         </section>
 
         {/* Closing CTA block */}
@@ -706,13 +715,14 @@ export function LandingPage() {
               </div>
 
               <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                <Link
-                  href="/app"
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#BEF264] px-6 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D]"
+                <button
+                  type="button"
+                  onClick={onEnterApp}
+                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#BEF264] px-6 text-sm font-semibold text-[#050507] shadow-none transition-colors hover:bg-[#D9F99D] cursor-pointer"
                 >
                   <span>Começar gratuitamente</span>
                   <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
+                </button>
               </div>
             </div>
           </GlassCard>
@@ -720,7 +730,7 @@ export function LandingPage() {
       </main>
 
       {/* Minimal Editorial Footer */}
-      <footer className="mx-auto w-full max-w-6xl border-t border-[#E4E6EF] px-4 py-8 dark:border-white/[0.08] sm:px-6">
+      <footer className="mx-auto w-full max-w-6xl border-t border-[#E4E6EF] px-4 pt-8 pb-24 dark:border-white/[0.08] sm:px-6">
         <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
           <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
             <BrandLogo />
@@ -733,31 +743,39 @@ export function LandingPage() {
             aria-label="Links do rodapé"
             className="flex flex-wrap items-center gap-4 text-xs font-medium text-[var(--text-secondary)]"
           >
-            <a
-              href="#como-funciona"
-              className="transition-colors hover:text-[var(--text-primary)]"
-            >
-              Como funciona
-            </a>
-            <a
-              href="#recursos"
-              className="transition-colors hover:text-[var(--text-primary)]"
-            >
-              Recursos
-            </a>
-            <a
-              href="#simulador"
-              className="transition-colors hover:text-[var(--text-primary)]"
-            >
-              Simulador
-            </a>
             <Link
-              href="/app"
-              className="inline-flex items-center gap-1 text-[var(--text-primary)] transition-opacity hover:opacity-80"
+              href="/privacidade"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Privacidade
+            </Link>
+            <Link
+              href="/termos"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Termos de Uso
+            </Link>
+            <Link
+              href="/cookies"
+              className="transition-colors hover:text-[var(--text-primary)]"
+            >
+              Cookies
+            </Link>
+            <button
+              type="button"
+              onClick={openPreferences}
+              className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              Preferências de cookies
+            </button>
+            <button
+              type="button"
+              onClick={onEnterApp}
+              className="inline-flex items-center gap-1 text-[var(--text-primary)] transition-opacity hover:opacity-80 cursor-pointer"
             >
               <span>Abrir aplicativo</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
+            </button>
           </nav>
         </div>
       </footer>
