@@ -2,19 +2,14 @@ import type { StudyAppState } from "./types";
 
 /**
  * Decoupled persistence contract for Creative Study.
- *
- * v1 uses `LocalStorageRepository` for instant local-first persistence.
- * For v2 (Supabase Auth + Postgres):
- *   1. Implement `SupabaseStudyRepository implements CreativeStudyRepository`
- *      using authenticated `user.id` and normalized tables or JSONB snapshots.
- *   2. Swap the exported singleton in `src/lib/storage/index.ts`.
- *   3. Zero UI component refactors required.
+ * Scoped per authenticated userId to prevent cross-account cache leakage.
  */
 export interface CreativeStudyRepository {
-  loadState(): Promise<StudyAppState | null>;
-  saveState(state: StudyAppState): Promise<void>;
-  resetState(): Promise<StudyAppState>;
+  loadState(userId?: string): Promise<StudyAppState | null>;
+  saveState(state: StudyAppState, userId?: string): Promise<void>;
+  resetState(userId?: string): Promise<StudyAppState>;
+  clearUserCache(userId?: string): void;
   loadDemoState(referenceDate?: Date): Promise<StudyAppState>;
   exportJson(state: StudyAppState): string;
-  importJson(rawJson: string): Promise<StudyAppState>;
+  importJson(rawJson: string, userId?: string): Promise<StudyAppState>;
 }

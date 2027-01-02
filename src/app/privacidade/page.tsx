@@ -55,8 +55,8 @@ export default function PrivacidadePage() {
             <strong className="text-[var(--text-primary)]">
               Conteúdo de estudo criado por você:
             </strong>{" "}
-            matérias, dificuldade, tópicos, provas e trabalhos, caderno de
-            erros, plano semanal, grade de aulas, revisões espaçadas, sessões de
+            matérias, dificuldade, tópicos, provas e trabalhos, cronograma
+            semanal e mensal, grade de aulas, revisões espaçadas, sessões de
             foco e registros de questões.
           </li>
           <li>

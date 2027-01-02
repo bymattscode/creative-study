@@ -2,7 +2,6 @@ import { createDemoState, createStarterState } from "./demo-data";
 import type { CreativeStudyRepository } from "./repository";
 import type {
   ClassCourse,
-  ErrorNotebookEntry,
   ExamKind,
   QuestionLog,
   ReviewItem,
@@ -26,7 +25,6 @@ const MAX_ITEMS = {
   subjects: 100,
   topics: 200,
   exams: 50,
-  errorNotes: 200,
   studyBlocks: 500,
   classCourses: 50,
   slots: 20,
@@ -94,7 +92,10 @@ export function sanitizeHttpsUrl(
   if (!trimmed || trimmed.length > maxLength) return null;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" ? parsed.toString() : null;
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      return null;
+    }
+    return parsed.toString();
   } catch {
     return null;
   }
@@ -152,8 +153,6 @@ function sanitizeSubjects(raw: unknown, legacyEvents?: unknown): Subject[] {
       legacyBySubject.set(ev.subjectId, bucket);
     }
   }
-
-  const todayFallback = new Date().toISOString().slice(0, 10);
 
   return raw
     .slice(0, MAX_ITEMS.subjects)
@@ -226,38 +225,13 @@ function sanitizeSubjects(raw: unknown, legacyEvents?: unknown): Subject[] {
         }
       }
 
-      const errorNotes: ErrorNotebookEntry[] = Array.isArray(item.errorNotes)
-        ? item.errorNotes
-            .slice(0, MAX_ITEMS.errorNotes)
-            .filter(isRecord)
-            .reduce<ErrorNotebookEntry[]>((nAcc, n) => {
-              const nId = clampString(n.id, 80).trim();
-              const nTopic = clampString(n.topic, 180).trim();
-              const nMistake = clampString(n.mistake, 1000).trim();
-              if (!nId || !nTopic || !nMistake) return nAcc;
-              nAcc.push({
-                id: nId,
-                topic: nTopic,
-                mistake: nMistake,
-                correction: clampString(n.correction, 1000),
-                date: isValidDateKey(n.date) ? n.date : todayFallback,
-                resolved: Boolean(n.resolved),
-              });
-              return nAcc;
-            }, [])
-        : [];
-
       acc.push({
         id,
         name,
         color: sanitizeColor(item.color),
         difficulty: sanitizeDifficulty(item.difficulty),
-        weeklyTargetHours:
-          Math.round(clampFiniteNumber(item.weeklyTargetHours, 3, 0.5, 40) * 2) /
-          2,
         topics,
         exams: ownExams,
-        errorNotes,
       });
       return acc;
     }, []);
@@ -500,7 +474,7 @@ export function parseBackupJson(rawJson: string): BackupParseResult {
       profile: {
         name: clampString(rawProfile.name, 80).trim() || "Creativo",
         studentType: sanitizeStudentType(rawProfile.studentType),
-        avatarUrl: sanitizeHttpsUrl(rawProfile.avatarUrl),
+        avatarUrl: null,
         activeDays: rawActiveDays,
         dailyGoalHours: rawDaily,
         pomodoro: {
@@ -508,7 +482,6 @@ export function parseBackupJson(rawJson: string): BackupParseResult {
           shortBreakMin: clampFiniteInt(rawPomo.shortBreakMin, 5, 1, 30),
           longBreakMin: clampFiniteInt(rawPomo.longBreakMin, 15, 5, 60),
         },
-        weekNumber: clampFiniteInt(rawProfile.weekNumber, 1, 1, 9999),
       },
       subjects: sanitizeSubjects(candidate.subjects, candidate.calendarEvents),
       studyBlocks: sanitizeStudyBlocks(candidate.studyBlocks),
@@ -528,12 +501,17 @@ export function parseBackupJson(rawJson: string): BackupParseResult {
 }
 
 export class LocalStorageStudyRepository implements CreativeStudyRepository {
-  async loadState(): Promise<StudyAppState | null> {
+  private keyForUser(userId?: string): string {
+    return userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY;
+  }
+
+  async loadState(userId?: string): Promise<StudyAppState | null> {
     if (typeof window === "undefined") return null;
     try {
-      const raw =
-        window.localStorage.getItem(STORAGE_KEY) ??
-        window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      const raw = userId
+        ? window.localStorage.getItem(this.keyForUser(userId))
+        : (window.localStorage.getItem(STORAGE_KEY) ??
+          window.localStorage.getItem(LEGACY_STORAGE_KEY));
       if (!raw) return null;
       const res = parseBackupJson(raw);
       return res.ok ? res.state : null;
@@ -542,19 +520,35 @@ export class LocalStorageStudyRepository implements CreativeStudyRepository {
     }
   }
 
-  async saveState(state: StudyAppState): Promise<void> {
+  async saveState(state: StudyAppState, userId?: string): Promise<void> {
     if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(
+        this.keyForUser(userId),
+        JSON.stringify(state)
+      );
     } catch {
       // Ignore quota errors
     }
   }
 
-  async resetState(): Promise<StudyAppState> {
+  async resetState(userId?: string): Promise<StudyAppState> {
     const fresh = createStarterState(new Date());
-    await this.saveState(fresh);
+    await this.saveState(fresh, userId);
     return fresh;
+  }
+
+  clearUserCache(userId?: string): void {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      if (userId) {
+        window.localStorage.removeItem(this.keyForUser(userId));
+      }
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   async loadDemoState(referenceDate?: Date): Promise<StudyAppState> {
@@ -565,7 +559,7 @@ export class LocalStorageStudyRepository implements CreativeStudyRepository {
     return JSON.stringify(state, null, 2);
   }
 
-  async importJson(rawJson: string): Promise<StudyAppState> {
+  async importJson(rawJson: string, userId?: string): Promise<StudyAppState> {
     const parsed = parseBackupJson(rawJson);
     if (!parsed.ok) {
       throw new Error(parsed.error);
@@ -574,7 +568,7 @@ export class LocalStorageStudyRepository implements CreativeStudyRepository {
       ...parsed.state,
       updatedAt: new Date().toISOString(),
     };
-    await this.saveState(stamped);
+    await this.saveState(stamped, userId);
     return stamped;
   }
 }

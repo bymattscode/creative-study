@@ -25,7 +25,6 @@ import {
   saveCloudWorkspace,
   studyRepository,
   type ClassCourse,
-  type ErrorNotebookEntry,
   type FocusLaunchTarget,
   type ModuleId,
   type QuestionLog,
@@ -76,6 +75,7 @@ interface StudyContextValue {
   isHydrated: boolean;
   isSandbox: boolean;
   syncStatus: SyncStatus;
+  retryCloudSync: () => Promise<void>;
   todayKey: string;
   todayWeekday: number;
   activeModule: ModuleId;
@@ -85,6 +85,8 @@ interface StudyContextValue {
   setSettingsTab: (tab: SettingsTabId) => void;
   openSettings: (tab?: SettingsTabId) => void;
   setIsSettingsOpen: (open: boolean) => void;
+  isAccountModalOpen: boolean;
+  setIsAccountModalOpen: (open: boolean) => void;
   isTutorialOpen: boolean;
   setIsTutorialOpen: (open: boolean) => void;
   focusTarget: FocusLaunchTarget | null;
@@ -106,18 +108,15 @@ interface StudyContextValue {
   resetWorkspace: () => Promise<void>;
   resetSandbox: () => void;
 
-  // Subjects, Topics, Exams & Error Notebook
+  // Subjects, Topics & Exams
   addSubject: (payload: {
     name: string;
     color: string;
     difficulty: SubjectDifficulty;
-    weeklyTargetHours: number;
   }) => string;
   updateSubject: (
     id: string,
-    patch: Partial<
-      Pick<Subject, "name" | "color" | "difficulty" | "weeklyTargetHours">
-    >
+    patch: Partial<Pick<Subject, "name" | "color" | "difficulty">>
   ) => void;
   deleteSubject: (id: string) => void;
   addTopic: (subjectId: string, title: string) => void;
@@ -130,12 +129,6 @@ interface StudyContextValue {
     patch: Partial<Omit<SubjectExam, "id">>
   ) => void;
   deleteSubjectExam: (subjectId: string, examId: string) => void;
-  addErrorNote: (
-    subjectId: string,
-    payload: Omit<ErrorNotebookEntry, "id" | "resolved">
-  ) => void;
-  toggleErrorNoteResolved: (subjectId: string, noteId: string) => void;
-  deleteErrorNote: (subjectId: string, noteId: string) => void;
 
   // Study Blocks & Automatic Schedule Engine
   addStudyBlock: (
@@ -151,11 +144,10 @@ interface StudyContextValue {
   toggleBlockOverdue: (id: string) => void;
   moveBlockToDay: (id: string, dayOfWeek: number) => void;
   deleteStudyBlock: (id: string) => void;
-  optimizePendingSchedule: () => {
+  generateStudyGrid: () => {
     generatedCount: number;
     preservedCompletedCount: number;
   };
-  advanceWeekSchedule: () => { generatedCount: number; nextWeekNumber: number };
 
   // Class Timetable
   addClassCourse: (payload: Omit<ClassCourse, "id">) => void;
@@ -200,7 +192,7 @@ export function StudyProvider({
   isSandbox = false,
   initialModule = "overview",
 }: StudyProviderProps) {
-  const { user, isSupabaseEnabled } = useAuth();
+  const { user, isSupabaseEnabled, authDisplayName } = useAuth();
 
   const [state, setState] = useState<StudyAppState>(() =>
     createDemoState(new Date())
@@ -209,11 +201,13 @@ export function StudyProvider({
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
   const [isHydrated, setIsHydrated] = useState(isSandbox);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
   const [activeModule, setActiveModule] = useState<ModuleId>(initialModule);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("rotina");
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [focusTarget, setFocusTarget] = useState<FocusLaunchTarget | null>(null);
 
@@ -222,13 +216,13 @@ export function StudyProvider({
   const todayKey = useMemo(() => toDateKey(today), [today]);
   const todayWeekday = useMemo(() => getMondayWeekdayIndex(today), [today]);
 
-  // Hydrate from localStorage (and optional Supabase cloud when authenticated)
   useEffect(() => {
     if (isSandbox) return;
     let active = true;
 
     const hydrate = async () => {
-      const localState = await studyRepository.loadState();
+      const userId = user?.id;
+      const localState = await studyRepository.loadState(userId);
       if (!active) return;
 
       if (isSupabaseEnabled && user) {
@@ -237,19 +231,29 @@ export function StudyProvider({
         if (!active) return;
 
         if (cloudState) {
-          const useCloud =
-            !localState || cloudState.updatedAt >= localState.updatedAt;
+          const cloudMs = Date.parse(cloudState.updatedAt);
+          const localMs = localState ? Date.parse(localState.updatedAt) : -1;
+          const useCloud = !localState || cloudMs >= localMs;
           const winner = useCloud ? cloudState : localState;
+          stateRef.current = winner;
           setState(winner);
-          await studyRepository.saveState(winner);
+          await studyRepository.saveState(winner, user.id);
           setSyncStatus("synced");
           setIsHydrated(true);
           return;
         }
 
-        const initial = localState ?? createStarterState(new Date());
+        const baseStarter = createStarterState(new Date());
+        const seededStarter: StudyAppState = authDisplayName
+          ? {
+              ...baseStarter,
+              profile: { ...baseStarter.profile, name: authDisplayName },
+            }
+          : baseStarter;
+        const initial = localState ?? seededStarter;
+        stateRef.current = initial;
         setState(initial);
-        await studyRepository.saveState(initial);
+        await studyRepository.saveState(initial, user.id);
         const res = await saveCloudWorkspace(user.id, initial);
         if (active) setSyncStatus(res.ok ? "synced" : "error");
         setIsHydrated(true);
@@ -257,9 +261,11 @@ export function StudyProvider({
       }
 
       if (localState) {
+        stateRef.current = localState;
         setState(localState);
       } else {
         const starter = createStarterState(new Date());
+        stateRef.current = starter;
         setState(starter);
         await studyRepository.saveState(starter);
       }
@@ -272,7 +278,7 @@ export function StudyProvider({
     return () => {
       active = false;
     };
-  }, [isSandbox, isSupabaseEnabled, user]);
+  }, [isSandbox, isSupabaseEnabled, user, authDisplayName]);
 
   useEffect(() => {
     return () => {
@@ -298,6 +304,13 @@ export function StudyProvider({
     [isSandbox, isSupabaseEnabled, user]
   );
 
+  const retryCloudSync = useCallback(async () => {
+    if (isSandbox || !isSupabaseEnabled || !user) return;
+    setSyncStatus("syncing");
+    const res = await saveCloudWorkspace(user.id, stateRef.current);
+    setSyncStatus(res.ok ? "synced" : "error");
+  }, [isSandbox, isSupabaseEnabled, user]);
+
   const mutate = useCallback(
     (updater: (prev: StudyAppState) => StudyAppState): StudyAppState => {
       const next: StudyAppState = {
@@ -307,12 +320,12 @@ export function StudyProvider({
       stateRef.current = next;
       setState(next);
       if (!isSandbox) {
-        void studyRepository.saveState(next);
+        void studyRepository.saveState(next, user?.id);
         scheduleCloudSync(next);
       }
       return next;
     },
-    [isSandbox, scheduleCloudSync]
+    [isSandbox, scheduleCloudSync, user?.id]
   );
 
   const openSettings = useCallback((tab: SettingsTabId = "rotina") => {
@@ -352,38 +365,39 @@ export function StudyProvider({
         ...next,
         updatedAt: new Date().toISOString(),
       };
+      stateRef.current = stamped;
       setState(stamped);
       if (!isSandbox) {
-        await studyRepository.saveState(stamped);
+        await studyRepository.saveState(stamped, user?.id);
         scheduleCloudSync(stamped);
       }
     },
-    [isSandbox, scheduleCloudSync]
+    [isSandbox, scheduleCloudSync, user?.id]
   );
 
   const resetWorkspace = useCallback(async () => {
     if (isSandbox) {
-      setState(createDemoState(new Date()));
+      const demo = createDemoState(new Date());
+      stateRef.current = demo;
+      setState(demo);
       return;
     }
-    const fresh = await studyRepository.resetState();
+    const fresh = await studyRepository.resetState(user?.id);
+    stateRef.current = fresh;
     setState(fresh);
     scheduleCloudSync(fresh);
-  }, [isSandbox, scheduleCloudSync]);
+  }, [isSandbox, scheduleCloudSync, user?.id]);
 
   const resetSandbox = useCallback(() => {
-    setState(createDemoState(new Date()));
+    const demo = createDemoState(new Date());
+    stateRef.current = demo;
+    setState(demo);
     setActiveModule("overview");
   }, []);
 
-  // Subjects, Topics, Exams & Error Notebook
+  // Subjects, Topics & Exams
   const addSubject = useCallback(
-    (payload: {
-      name: string;
-      color: string;
-      difficulty: SubjectDifficulty;
-      weeklyTargetHours: number;
-    }) => {
+    (payload: { name: string; color: string; difficulty: SubjectDifficulty }) => {
       const id = createId("sub");
       mutate((prev) => ({
         ...prev,
@@ -394,10 +408,8 @@ export function StudyProvider({
             name: payload.name.trim(),
             color: payload.color,
             difficulty: payload.difficulty,
-            weeklyTargetHours: Math.max(0.5, payload.weeklyTargetHours),
             topics: [],
             exams: [],
-            errorNotes: [],
           },
         ],
       }));
@@ -409,9 +421,7 @@ export function StudyProvider({
   const updateSubject = useCallback(
     (
       id: string,
-      patch: Partial<
-        Pick<Subject, "name" | "color" | "difficulty" | "weeklyTargetHours">
-      >
+      patch: Partial<Pick<Subject, "name" | "color" | "difficulty">>
     ) => {
       mutate((prev) => ({
         ...prev,
@@ -482,7 +492,6 @@ export function StudyProvider({
             : s
         );
 
-        // Completing a topic automatically schedules a 1/7/30d spaced review if not already queued
         let nextReviews = prev.reviews;
         if (nextCompleted) {
           const exists = prev.reviews.some(
@@ -584,65 +593,6 @@ export function StudyProvider({
     [mutate]
   );
 
-  const addErrorNote = useCallback(
-    (
-      subjectId: string,
-      payload: Omit<ErrorNotebookEntry, "id" | "resolved">
-    ) => {
-      mutate((prev) => ({
-        ...prev,
-        subjects: prev.subjects.map((s) =>
-          s.id === subjectId
-            ? {
-                ...s,
-                errorNotes: [
-                  { ...payload, id: createId("err"), resolved: false },
-                  ...s.errorNotes,
-                ],
-              }
-            : s
-        ),
-      }));
-    },
-    [mutate]
-  );
-
-  const toggleErrorNoteResolved = useCallback(
-    (subjectId: string, noteId: string) => {
-      mutate((prev) => ({
-        ...prev,
-        subjects: prev.subjects.map((s) =>
-          s.id === subjectId
-            ? {
-                ...s,
-                errorNotes: s.errorNotes.map((n) =>
-                  n.id === noteId ? { ...n, resolved: !n.resolved } : n
-                ),
-              }
-            : s
-        ),
-      }));
-    },
-    [mutate]
-  );
-
-  const deleteErrorNote = useCallback(
-    (subjectId: string, noteId: string) => {
-      mutate((prev) => ({
-        ...prev,
-        subjects: prev.subjects.map((s) =>
-          s.id === subjectId
-            ? {
-                ...s,
-                errorNotes: s.errorNotes.filter((n) => n.id !== noteId),
-              }
-            : s
-        ),
-      }));
-    },
-    [mutate]
-  );
-
   // Study Blocks
   const addStudyBlock = useCallback(
     (payload: Omit<StudyBlock, "id" | "completed" | "completedAt">) => {
@@ -710,7 +660,6 @@ export function StudyProvider({
           updatedSessions = prev.studySessions.filter((s) => s.id !== sessionTag);
         }
 
-        // Advance linked spaced review if completing a review block
         const updatedReviews = nextCompleted
           ? advanceReviewList(prev.reviews, target.reviewId, todayKey)
           : prev.reviews;
@@ -796,7 +745,8 @@ export function StudyProvider({
             ? {
                 ...b,
                 dayOfWeek: Math.max(0, Math.min(6, dayOfWeek)),
-                pinnedForToday: dayOfWeek === todayWeekday ? b.pinnedForToday : false,
+                pinnedForToday:
+                  dayOfWeek === todayWeekday ? b.pinnedForToday : false,
               }
             : b
         ),
@@ -815,7 +765,7 @@ export function StudyProvider({
     [mutate]
   );
 
-  const optimizePendingSchedule = useCallback(() => {
+  const generateStudyGrid = useCallback(() => {
     let summary = { generatedCount: 0, preservedCompletedCount: 0 };
     mutate((prev) => {
       const result = generateWeeklySchedule({
@@ -824,7 +774,6 @@ export function StudyProvider({
         existingBlocks: prev.studyBlocks,
         reviews: prev.reviews,
         referenceDate: today,
-        mode: "optimize_pending",
       });
       summary = {
         generatedCount: result.generatedCount,
@@ -837,33 +786,6 @@ export function StudyProvider({
     });
     return summary;
   }, [mutate, today]);
-
-  const advanceWeekSchedule = useCallback(() => {
-    let summary = { generatedCount: 0, nextWeekNumber: state.profile.weekNumber + 1 };
-    mutate((prev) => {
-      const result = generateWeeklySchedule({
-        profile: prev.profile,
-        subjects: prev.subjects,
-        existingBlocks: prev.studyBlocks,
-        reviews: prev.reviews,
-        referenceDate: today,
-        mode: "advance_week",
-      });
-      summary = {
-        generatedCount: result.generatedCount,
-        nextWeekNumber: result.nextWeekNumber,
-      };
-      return {
-        ...prev,
-        profile: {
-          ...prev.profile,
-          weekNumber: result.nextWeekNumber,
-        },
-        studyBlocks: result.blocks,
-      };
-    });
-    return summary;
-  }, [mutate, state.profile.weekNumber, today]);
 
   // Class Timetable
   const addClassCourse = useCallback(
@@ -925,22 +847,7 @@ export function StudyProvider({
     (id: string) => {
       mutate((prev) => ({
         ...prev,
-        reviews: prev.reviews.map((item) => {
-          if (item.id !== id) return item;
-          const intervals =
-            item.intervals.length > 0
-              ? item.intervals
-              : [...SPACED_REVIEW_INTERVALS];
-          const nextIdx = Math.min(item.intervalIndex + 1, intervals.length - 1);
-          const nextDays = intervals[nextIdx] ?? 30;
-          return {
-            ...item,
-            intervalIndex: nextIdx,
-            completedCount: item.completedCount + 1,
-            dueDate: addDaysToKey(todayKey, nextDays),
-            lastReviewedAt: new Date().toISOString(),
-          };
-        }),
+        reviews: advanceReviewList(prev.reviews, id, todayKey),
       }));
     },
     [mutate, todayKey]
@@ -1065,6 +972,7 @@ export function StudyProvider({
     isHydrated,
     isSandbox,
     syncStatus,
+    retryCloudSync,
     todayKey,
     todayWeekday,
     activeModule,
@@ -1074,6 +982,8 @@ export function StudyProvider({
     setSettingsTab,
     openSettings,
     setIsSettingsOpen,
+    isAccountModalOpen,
+    setIsAccountModalOpen,
     isTutorialOpen,
     setIsTutorialOpen,
     focusTarget,
@@ -1099,9 +1009,6 @@ export function StudyProvider({
     addSubjectExam,
     updateSubjectExam,
     deleteSubjectExam,
-    addErrorNote,
-    toggleErrorNoteResolved,
-    deleteErrorNote,
     addStudyBlock,
     updateStudyBlock,
     toggleStudyBlock,
@@ -1110,8 +1017,7 @@ export function StudyProvider({
     toggleBlockOverdue,
     moveBlockToDay,
     deleteStudyBlock,
-    optimizePendingSchedule,
-    advanceWeekSchedule,
+    generateStudyGrid,
     addClassCourse,
     updateClassCourse,
     deleteClassCourse,

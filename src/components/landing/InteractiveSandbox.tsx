@@ -45,11 +45,11 @@ function renderSandboxModule(moduleId: ModuleId) {
   }
 }
 
-interface InteractiveSandboxProps {
-  onEnterApp?: () => void;
+export interface InteractiveSandboxProps {
+  onOpenAuth?: (mode: "login" | "signup") => void;
 }
 
-function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
+function SandboxWorkspace({ onOpenAuth }: InteractiveSandboxProps) {
   const { activeModule, isSettingsOpen, isTutorialOpen, resetSandbox } =
     useStudy();
   const prefersReducedMotion = useReducedMotion();
@@ -109,6 +109,11 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
     resetTimerRef.current = window.setTimeout(() => {
       setJustReset(false);
     }, 2200);
+  };
+
+  const handleRequestAuth = (mode: "login" | "signup") => {
+    setIsFullscreen(false);
+    onOpenAuth?.(mode);
   };
 
   const sandboxFrame = (
@@ -178,16 +183,13 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
             )}
           </button>
 
-          {onEnterApp && (
+          {onOpenAuth && (
             <button
               type="button"
-              onClick={() => {
-                setIsFullscreen(false);
-                onEnterApp();
-              }}
+              onClick={() => handleRequestAuth("signup")}
               className="inline-flex h-8 items-center gap-1 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:hover:bg-white/[0.18] active:scale-[0.98] px-3.5 text-xs font-display font-semibold text-slate-950 dark:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span>Abrir app grátis</span>
+              <span>Criar conta grátis</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
@@ -230,7 +232,7 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
           className="relative z-10 h-full overflow-y-auto overscroll-contain"
         >
           <div className="pt-3">
-            <TopNav />
+            <TopNav onRequestAuth={onOpenAuth ? handleRequestAuth : undefined} />
           </div>
 
           <div className="mx-auto w-full max-w-6xl px-3.5 pb-12 pt-6 sm:px-6 lg:pb-10">
@@ -285,10 +287,10 @@ function SandboxWorkspace({ onEnterApp }: InteractiveSandboxProps) {
   return sandboxFrame;
 }
 
-export function InteractiveSandbox({ onEnterApp }: InteractiveSandboxProps) {
+export function InteractiveSandbox({ onOpenAuth }: InteractiveSandboxProps) {
   return (
     <StudyProvider isSandbox>
-      <SandboxWorkspace onEnterApp={onEnterApp} />
+      <SandboxWorkspace onOpenAuth={onOpenAuth} />
     </StudyProvider>
   );
 }

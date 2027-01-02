@@ -36,7 +36,7 @@ import {
 } from "@/components/landing/ScrollChoreography";
 
 export interface LandingPageProps {
-  onEnterApp: () => void;
+  onOpenAuth: (mode: "login" | "signup") => void;
 }
 
 const NAV_LINKS = [
@@ -49,9 +49,9 @@ const MARQUEE_WORDS = [
   "Cronograma",
   "Matérias",
   "Revisão 1/7/30d",
-  "Caderno de Erros",
+  "Provas & Metas",
   "Estúdio",
-  "Heatmap",
+  "Constância",
   "100% Gratuito",
 ] as const;
 
@@ -60,7 +60,7 @@ const HOW_IT_WORKS_STEPS = [
     number: "01",
     title: "Cadastre matérias e dificuldade",
     description:
-      "Defina o nível de dificuldade de cada disciplina (de Muito Fácil a Muito Difícil) e registre datas de provas ou simulados.",
+      "Defina o nível de dificuldade de cada disciplina (de Muito Fácil a Muito Difícil) e registre datas de provas ou trabalhos.",
     icon: BookOpen,
     preview: [
       { label: "Cálculo II", meta: "Muito Difícil · Peso 5", color: "#8B5CF6" },
@@ -111,7 +111,7 @@ function getDesktopSnapshot(): boolean {
   return window.matchMedia("(min-width: 1024px)").matches;
 }
 
-export function LandingPage({ onEnterApp }: LandingPageProps) {
+export function LandingPage({ onOpenAuth }: LandingPageProps) {
   const { toggleTheme } = useTheme();
   const { openPreferences } = useCookieConsent();
   const heroRef = useRef<HTMLElement>(null);
@@ -193,7 +193,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
 
               <button
                 type="button"
-                onClick={onEnterApp}
+                onClick={() => onOpenAuth("login")}
                 className="rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--surface-hover)] cursor-pointer whitespace-nowrap"
               >
                 Entrar
@@ -201,7 +201,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
 
               <button
                 type="button"
-                onClick={onEnterApp}
+                onClick={() => onOpenAuth("signup")}
                 className="rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-display font-semibold text-[#09090B] shadow-none transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
               >
                 <span className="sm:hidden">Começar</span>
@@ -259,14 +259,14 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                   <p className="mt-5 max-w-xl text-sm sm:text-base leading-relaxed text-[var(--text-secondary)]">
                     Cronograma semanal automático ponderado por dificuldade,
                     revisões espaçadas 1/7/30 dias, Estúdio Pomodoro com
-                    registro automático e mapa anual de 365 dias em uma
-                    interface limpa e 100% gratuita.
+                    registro automático, Gráfico Radar de matérias e Constância
+                    Mensal com histórico em uma interface limpa e 100% gratuita.
                   </p>
 
                   <div className="mt-7 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
-                      onClick={onEnterApp}
+                      onClick={() => onOpenAuth("signup")}
                       className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
@@ -384,7 +384,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
             </ScrollHeadingReveal>
 
             <ScrollStageReveal>
-              <InteractiveSandbox onEnterApp={onEnterApp} />
+              <InteractiveSandbox onOpenAuth={onOpenAuth} />
             </ScrollStageReveal>
           </section>
 
@@ -507,7 +507,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                       Cronograma Inteligente
                     </h3>
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      Gera sua semana pelo peso de dificuldade de cada
+                      Gera sua grade pelo peso de dificuldade de cada
                       disciplina, soma prioridade automática para provas
                       próximas e preserva sua grade de aulas.
                     </p>
@@ -586,7 +586,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                 </GlassCard>
               </ScrollCardReveal>
 
-              {/* Pillar 3: Revisão Espaçada 1/7/30 dias + Caderno de Erros */}
+              {/* Pillar 3: Revisão Espaçada 1/7/30 dias */}
               <ScrollCardReveal index={2} className="h-full">
                 <GlassCard
                   interactive
@@ -598,12 +598,12 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                       <RotateCw className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <h3 className="font-display text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-                      Revisão Espaçada 1/7/30 dias + Caderno de Erros
+                      Revisão Espaçada 1/7/30 dias
                     </h3>
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      Conclua um tópico e ele entra no ciclo 1, 7 e 30 dias
-                      automaticamente. Registre o que errou nas questões junto
-                      com a correção para revisar antes da prova.
+                      Conclua um tópico em Matérias e ele entra automaticamente
+                      no ciclo de 1, 7 e 30 dias. Cada revisão volta para sua
+                      semana no dia certo para fixar o conteúdo até a prova.
                     </p>
                   </div>
 
@@ -627,8 +627,8 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                       </span>
                     </div>
                     <p className="text-xs text-[var(--text-secondary)]">
-                      Caderno de erros: sinal trocado na substituição
-                      trigonométrica (resolvido após revisão).
+                      Integrais por substituição agendada para D+7 e inserida
+                      automaticamente no seu cronograma semanal.
                     </p>
                   </div>
                 </GlassCard>
@@ -649,16 +649,16 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                       Desempenho & Constância
                     </h3>
                     <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                      Compare horas planejadas vs. realizadas por matéria,
-                      acompanhe sua taxa de acerto em questões e visualize o ano
-                      inteiro no mapa de consistência de 365 dias.
+                      Equilibre seu esforço com o Gráfico Radar de matérias,
+                      acompanhe sua taxa de acerto em questões e visualize sua
+                      Constância Mensal com histórico detalhado dia a dia.
                     </p>
                   </div>
 
                   <div className="cs-subcard space-y-2.5 rounded-2xl p-3.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-[var(--text-muted)]">
-                        Taxa de acerto em questões
+                        Constância Mensal · Taxa de acerto
                       </span>
                       <span className="tabular-nums font-semibold text-[var(--accent-lime-text)]">
                         84% (168 / 200)
@@ -708,17 +708,17 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
                       </span>
                     </h2>
                     <p className="mt-3 text-sm sm:text-base leading-relaxed text-[var(--text-secondary)]">
-                      Sem limite de matérias, sem cadastro obrigatório e com
-                      todos os recursos liberados desde o primeiro acesso. Salve
-                      no navegador, exporte em JSON ou sincronize na nuvem
-                      quando preferir.
+                      Sem limite de matérias e com todos os recursos liberados
+                      desde o primeiro acesso. Crie sua conta gratuita com
+                      Google ou e-mail para sincronizar seus estudos na nuvem e
+                      exportar em JSON quando quiser.
                     </p>
                   </ScrollHeadingReveal>
 
                   <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <button
                       type="button"
-                      onClick={onEnterApp}
+                      onClick={() => onOpenAuth("signup")}
                       className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-[#B8FF00] hover:bg-[#c5ff29] active:scale-[0.99] px-6 py-3 font-display text-sm font-semibold text-[#09090B] shadow-none transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <span>Começar gratuitamente</span>
@@ -727,7 +727,7 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
 
                     <button
                       type="button"
-                      onClick={onEnterApp}
+                      onClick={() => onOpenAuth("login")}
                       className="inline-flex items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--surface-glass-strong)] hover:bg-[var(--surface-hover)] px-6 py-3 font-display text-sm font-semibold text-[var(--text-primary)] transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Entrar
@@ -792,17 +792,17 @@ export function LandingPage({ onEnterApp }: LandingPageProps) {
               </button>
               <button
                 type="button"
-                onClick={onEnterApp}
+                onClick={() => onOpenAuth("login")}
                 className="transition-colors hover:text-[var(--text-primary)] cursor-pointer"
               >
                 Entrar
               </button>
               <button
                 type="button"
-                onClick={onEnterApp}
+                onClick={() => onOpenAuth("signup")}
                 className="font-semibold text-[var(--accent-lime-text)] transition-opacity hover:opacity-85 cursor-pointer"
               >
-                Começar gratuitamente
+                Criar conta
               </button>
             </nav>
           </div>

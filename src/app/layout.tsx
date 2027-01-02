@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: "%s · Creative Study",
   },
   description:
-    "Planejamento semanal automático por dificuldade, grade de aulas, matérias com caderno de erros, revisões espaçadas 1/7/30d, estúdio Pomodoro e mapa anual de constância em uma interface limpa e 100% gratuita.",
+    "Planejamento semanal e mensal automático por dificuldade, grade de aulas, matérias com tópicos e provas, revisões espaçadas 1/7/30d, estúdio Pomodoro, radar de matérias e constância mensal em uma interface limpa e 100% gratuita.",
   applicationName: "Creative Study",
 };
 

@@ -3,19 +3,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
-  ArrowUpRight,
   BarChart3,
   BookOpen,
   CalendarDays,
+  Check,
   Cloud,
   Flame,
-  HelpCircle,
+  Loader2,
   LayoutDashboard,
   LogOut,
   Moon,
+  RefreshCw,
   Settings,
+  ShieldCheck,
   Sun,
   Timer,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -24,7 +27,6 @@ import { useTheme } from "@/context/ThemeContext";
 import {
   MODULE_METADATA,
   MODULE_ORDER,
-  STUDENT_TYPE_LABELS,
   type ModuleId,
 } from "@/lib/storage";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -40,27 +42,25 @@ export const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
 
 export interface TopNavProps {
   className?: string;
-  onExitToLanding?: () => void;
+  onRequestAuth?: (mode: "login" | "signup") => void;
 }
 
-export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
+export function TopNav({ className = "", onRequestAuth }: TopNavProps) {
   const {
     state,
     isSandbox,
     activeModule,
     setActiveModule,
     openSettings,
-    setIsTutorialOpen,
+    setIsAccountModalOpen,
     streakStats,
     syncStatus,
+    retryCloudSync,
   } = useStudy();
   const {
-    user,
-    isSupabaseEnabled,
     authDisplayName,
     authEmail,
     authAvatarUrl,
-    setIsAuthModalOpen,
     signOut,
   } = useAuth();
   const { toggleTheme } = useTheme();
@@ -151,7 +151,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
           type="button"
           onClick={() => setActiveModule("overview")}
           aria-label="Ir para o painel inicial do Creative Study"
-          className="inline-flex shrink-0 items-center rounded-full px-1.5 py-1 transition-opacity hover:opacity-85"
+          className="inline-flex shrink-0 items-center rounded-full px-1.5 py-1 transition-opacity hover:opacity-85 cursor-pointer"
         >
           <BrandLogo className="hidden sm:inline-flex" />
           <BrandLogo compact className="inline-flex sm:hidden" />
@@ -173,7 +173,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
                 onClick={() => setActiveModule(moduleId)}
                 aria-current={isActive ? "page" : undefined}
                 className={[
-                  "relative isolate inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] transition-colors",
+                  "relative isolate inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] transition-colors cursor-pointer",
                   isActive
                     ? "font-semibold text-[#09090B]"
                     : "font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -195,14 +195,15 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
         </nav>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {/* Creative Life subtle purple streak pill */}
           <button
             type="button"
             onClick={() => setActiveModule("performance")}
             aria-label={`Ver consistência e desempenho (${streakLabel})`}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.03] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-purple-500/25 bg-purple-500/10 px-3 text-xs font-medium text-purple-700 transition-colors hover:bg-purple-500/15 dark:border-purple-500/25 dark:bg-purple-500/15 dark:text-purple-200 dark:hover:bg-purple-500/20 cursor-pointer"
           >
             <Flame
-              className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime-text)]"
+              className="h-3.5 w-3.5 shrink-0 text-purple-600 dark:text-purple-300"
               aria-hidden="true"
             />
             <span className="tabular-nums whitespace-nowrap">{streakLabel}</span>
@@ -212,7 +213,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
             type="button"
             onClick={toggleTheme}
             aria-label="Alternar tema claro e escuro"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E6EF] bg-black/[0.03] text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E6EF] bg-black/[0.03] text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
           >
             <Sun className="hidden h-4 w-4 dark:block" aria-hidden="true" />
             <Moon className="block h-4 w-4 dark:hidden" aria-hidden="true" />
@@ -225,7 +226,7 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
               aria-expanded={menuOpen}
               aria-haspopup="menu"
               aria-label="Abrir menu do perfil"
-              className="inline-flex items-center rounded-full transition-transform active:scale-95"
+              className="inline-flex items-center rounded-full transition-transform active:scale-95 cursor-pointer"
             >
               <UserAvatar name={displayName} avatarUrl={avatarUrl} size="nav" />
             </button>
@@ -234,114 +235,146 @@ export function TopNav({ className = "", onExitToLanding }: TopNavProps) {
               <div
                 role="menu"
                 aria-label="Opções da conta"
-                className="absolute right-0 mt-2.5 w-64 origin-top-right rounded-2xl border border-[#E4E6EF] bg-white/95 p-1.5 shadow-xl backdrop-blur-xl z-50 dark:border-white/[0.10] dark:bg-[#0B0D14]/95"
+                className="absolute right-0 mt-2.5 w-72 origin-top-right rounded-2xl border border-[#E4E6EF] bg-white/95 p-1.5 shadow-xl backdrop-blur-xl z-50 dark:border-white/[0.10] dark:bg-[#0B0D14]/95"
               >
-                <div className="flex items-center gap-2.5 border-b border-[#E4E6EF] px-3 py-2.5 dark:border-white/[0.08]">
-                  <UserAvatar
-                    name={displayName}
-                    avatarUrl={avatarUrl}
-                    size="sm"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
-                      {displayName}
-                    </p>
-                    <p className="truncate text-xs text-[var(--text-muted)]">
-                      {!isSandbox && authEmail
-                        ? authEmail
-                        : STUDENT_TYPE_LABELS[state.profile.studentType]}
-                    </p>
-                  </div>
-                </div>
+                {isSandbox ? (
+                  <>
+                    <div className="flex items-center gap-2.5 border-b border-[#E4E6EF] px-3 py-2.5 dark:border-white/[0.08]">
+                      <UserAvatar
+                        name={displayName}
+                        avatarUrl={avatarUrl}
+                        size="sm"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                          Modo demonstração
+                        </p>
+                        <p className="truncate text-xs text-[var(--text-muted)]">
+                          Alterações ficam apenas em memória
+                        </p>
+                      </div>
+                    </div>
 
-                <div className="mt-1 space-y-0.5">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      openSettings("rotina");
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
-                  >
-                    <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Configurações</span>
-                  </button>
+                    <div className="mt-1.5 p-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onRequestAuth?.("signup");
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-full bg-[#B8FF00] px-3.5 py-2 text-xs font-display font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] cursor-pointer"
+                      >
+                        <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Criar conta para salvar</span>
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="space-y-2.5 border-b border-[#E4E6EF] px-3 py-2.5 dark:border-white/[0.08]">
+                      <div className="flex items-center gap-2.5">
+                        <UserAvatar
+                          name={displayName}
+                          avatarUrl={avatarUrl}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[var(--text-primary)]">
+                            {displayName}
+                          </p>
+                          {authEmail && (
+                            <p className="truncate text-xs text-[var(--text-muted)]">
+                              {authEmail}
+                            </p>
+                          )}
+                        </div>
+                      </div>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setIsTutorialOpen(true);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
-                  >
-                    <HelpCircle
-                      className="h-4 w-4 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span>Tutorial rápido</span>
-                  </button>
+                      <div>
+                        {syncStatus === "syncing" ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-black/[0.03] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+                            <Loader2
+                              className="h-3 w-3 animate-spin"
+                              aria-hidden="true"
+                            />
+                            <span>Salvando...</span>
+                          </span>
+                        ) : syncStatus === "error" ? (
+                          <button
+                            type="button"
+                            onClick={() => void retryCloudSync()}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400 cursor-pointer"
+                          >
+                            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                            <span>Tentar sincronizar novamente</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                            <Cloud className="h-3 w-3" aria-hidden="true" />
+                            <Check className="h-3 w-3 -ml-1" aria-hidden="true" />
+                            <span>Sincronizado na nuvem</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
-                  {isSupabaseEnabled && !isSandbox && !user && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setIsAuthModalOpen(true);
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07]"
-                    >
-                      <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>Sincronizar na nuvem</span>
-                    </button>
-                  )}
+                    <div className="mt-1 space-y-0.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          setIsAccountModalOpen(true);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07] cursor-pointer"
+                      >
+                        <ShieldCheck
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Minha conta e segurança</span>
+                      </button>
 
-                  {isSupabaseEnabled && !isSandbox && user && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        void signOut();
-                      }}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400"
-                    >
-                      <span className="inline-flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          openSettings("rotina");
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07] cursor-pointer"
+                      >
+                        <Settings
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>Configurações</span>
+                      </button>
+
+                      <div
+                        className="my-1 border-t border-[#E4E6EF] dark:border-white/[0.08]"
+                        role="separator"
+                      />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          void signOut();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
+                      >
                         <LogOut
                           className="h-4 w-4 shrink-0"
                           aria-hidden="true"
                         />
                         <span>Sair da conta</span>
-                      </span>
-                      {syncStatus === "synced" && (
-                        <span className="text-[11px] text-[var(--text-muted)]">
-                          Nuvem
-                        </span>
-                      )}
-                    </button>
-                  )}
-
-                  {!isSandbox && onExitToLanding && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onExitToLanding();
-                      }}
-                      className="flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-[var(--text-secondary)] transition-colors hover:bg-black/[0.05] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.07] cursor-pointer"
-                    >
-                      <span>Voltar à landing</span>
-                      <ArrowUpRight
-                        className="h-3.5 w-3.5 shrink-0 opacity-70"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
-                </div>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

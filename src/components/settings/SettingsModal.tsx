@@ -98,9 +98,16 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
     updateProfile,
     importBackupState,
     resetWorkspace,
+    setIsTutorialOpen,
   } = useStudy();
-  const { user, isSupabaseEnabled, authEmail, setIsAuthModalOpen, signOut } =
-    useAuth();
+  const {
+    user,
+    isSupabaseEnabled,
+    authEmail,
+    openAuthModal,
+    updateDisplayName,
+    signOut,
+  } = useAuth();
   const { theme, setTheme } = useTheme();
   const { openPreferences } = useCookieConsent();
 
@@ -245,6 +252,9 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
         longBreakMin: parsedLong,
       },
     });
+    if (!isSandbox && user) {
+      void updateDisplayName(cleanName);
+    }
     onClose();
   };
 
@@ -829,7 +839,7 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
                 {isSandbox ? (
                   <p className="text-xs text-[var(--text-secondary)]">
                     No modo simulador as alterações ficam apenas em memória.
-                    Abra o aplicativo principal para salvar ou sincronizar.
+                    Crie uma conta gratuita para salvar e sincronizar.
                   </p>
                 ) : !isSupabaseEnabled ? (
                   <p className="text-xs text-[var(--text-secondary)]">
@@ -864,7 +874,7 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
                   type="button"
                   onClick={() => {
                     setIsSettingsOpen(false);
-                    setIsAuthModalOpen(true);
+                    openAuthModal("login");
                   }}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-3.5 py-2 text-xs font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.13] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
                 >
@@ -1057,6 +1067,16 @@ function SettingsModalForm({ onClose }: { onClose: () => void }) {
                 type="button"
                 onClick={() => {
                   onClose();
+                  setIsTutorialOpen(true);
+                }}
+                className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
+              >
+                Tutorial rápido
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
                   openPreferences();
                 }}
                 className="rounded-full border border-[#E4E6EF] bg-black/[0.025] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.08] cursor-pointer"
@@ -1095,7 +1115,7 @@ export function SettingsModal({ open, onClose }: SettingsModalProps) {
           <button
             type="submit"
             form={FORM_ID}
-            className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed"
           >
             Salvar alterações
           </button>

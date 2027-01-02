@@ -33,7 +33,7 @@ export default function CookiesPage() {
             {
               name: "Armazenamento local do espaço de estudos",
               purpose:
-                "Guarda seu cronograma, matérias, caderno de erros, revisões 1/7/30d e histórico de sessões diretamente no navegador.",
+                "Guarda seu cronograma, matérias, provas, revisões 1/7/30d e histórico de sessões diretamente no navegador.",
             },
             {
               name: "Sessão de autenticação opcional",

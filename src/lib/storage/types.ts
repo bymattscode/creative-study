@@ -31,13 +31,13 @@ export const MODULE_METADATA: Record<ModuleId, ModuleMeta> = {
     id: "schedule",
     label: "Cronograma",
     shortLabel: "Agenda",
-    description: "Plano semanal automático por dificuldade e grade de aulas.",
+    description: "Grade semanal automática, visão mensal e grade de aulas.",
   },
   subjects: {
     id: "subjects",
     label: "Matérias",
     shortLabel: "Matérias",
-    description: "Disciplinas, tópicos, provas e caderno de erros.",
+    description: "Disciplinas, dificuldade, tópicos e provas agendadas.",
   },
   studio: {
     id: "studio",
@@ -49,7 +49,7 @@ export const MODULE_METADATA: Record<ModuleId, ModuleMeta> = {
     id: "performance",
     label: "Desempenho",
     shortLabel: "Dados",
-    description: "Planejado vs. realizado, horas focadas e taxa de acerto.",
+    description: "Radar de matérias, constância mensal e taxa de acerto.",
   },
 };
 
@@ -141,7 +141,6 @@ export interface UserProfile {
   /** Available study hours per weekday in 0.5h increments: index 0 = Seg ... 6 = Dom */
   dailyGoalHours: [number, number, number, number, number, number, number];
   pomodoro: PomodoroSettings;
-  weekNumber: number;
 }
 
 export interface SubjectTopic {
@@ -161,25 +160,13 @@ export interface SubjectExam {
   notes?: string;
 }
 
-export interface ErrorNotebookEntry {
-  id: string;
-  topic: string;
-  mistake: string;
-  correction: string;
-  /** YYYY-MM-DD */
-  date: string;
-  resolved: boolean;
-}
-
 export interface Subject {
   id: string;
   name: string;
   color: string;
   difficulty: SubjectDifficulty;
-  weeklyTargetHours: number;
   topics: SubjectTopic[];
   exams: SubjectExam[];
-  errorNotes: ErrorNotebookEntry[];
 }
 
 export interface StudyBlock {

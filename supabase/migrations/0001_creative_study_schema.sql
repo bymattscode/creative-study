@@ -76,5 +76,5 @@ create policy "Users can delete own study workspace"
   using (auth.uid() = user_id);
 
 revoke all on table public.creative_study_workspaces from public, anon;
-grant select, insert (user_id, schema_version, state), update (schema_version, state), delete
+grant select, insert (user_id, schema_version, state), update (user_id, schema_version, state), delete
   on table public.creative_study_workspaces to authenticated;

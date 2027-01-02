@@ -5,10 +5,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   BookOpen,
   CalendarDays,
   Check,
-  LayoutDashboard,
   Timer,
   Volume2,
   type LucideIcon,
@@ -33,53 +33,53 @@ interface TutorialStep {
 
 const TUTORIAL_STEPS: TutorialStep[] = [
   {
-    id: "modules",
-    shortLabel: "1. Os 5 módulos",
-    title: "Tudo o que importa em 5 espaços diretos",
-    summary:
-      "Navegue pela cápsula superior entre Início, Cronograma, Matérias, Estúdio e Desempenho sem menus escondidos ou distrações.",
-    highlights: [
-      "Início concentra seus blocos de hoje, progresso semanal, próximas provas e constância.",
-      "Desempenho cruza planejado vs. realizado, taxa de acerto em questões e mapa anual de 365 dias.",
-    ],
-    icon: LayoutDashboard,
-  },
-  {
     id: "schedule",
-    shortLabel: "2. Cronograma",
-    title: "Gere sua semana automaticamente por dificuldade",
+    shortLabel: "1. Grade de estudos",
+    title: "Gerar grade de estudos automaticamente por dificuldade",
     summary:
-      "Configure seus dias ativos e horas livres em blocos de 30 minutos. O motor distribui teoria, questões e revisões conforme o peso de cada disciplina.",
+      "Configure seus dias ativos e horas livres em intervalos de 30 minutos. Com 1 clique, o motor monta sua grade distribuindo teoria, questões e revisões pelo peso de cada matéria.",
     highlights: [
-      "Matérias mais difíceis ou com provas nos próximos 7 dias recebem prioridade automática.",
-      "Otimize blocos pendentes preservando tudo o que você já concluiu, ou avance para a próxima semana em 1 clique.",
+      "Use o botão Gerar grade de estudos sempre que ajustar matérias, dificuldades ou disponibilidade.",
+      "Blocos que você já concluiu são preservados automaticamente enquanto apenas os pendentes são reorganizados.",
     ],
     icon: CalendarDays,
   },
   {
-    id: "reviews-errors",
-    shortLabel: "3. Revisões e Erros",
-    title: "Revisão espaçada 1/7/30 dias + Caderno de Erros",
+    id: "exams-reviews",
+    shortLabel: "2. Provas e Revisões",
+    title: "Provas e Trabalhos + Revisão espaçada 1/7/30d",
     summary:
-      "Cada tópico concluído em Matérias entra automaticamente no ciclo de revisão espaçada de 1, 7 e 30 dias e aparece no seu cronograma no dia certo.",
+      "Cadastre datas de Provas e Trabalhos dentro de cada matéria e conclua tópicos do edital para ativar a revisão espaçada automática em 1, 7 e 30 dias.",
     highlights: [
-      "Registre questões que errou no Caderno de Erros com a causa do erro e a correção ideal.",
-      "Marque erros como resolvidos conforme domina o ponto fraco da matéria.",
+      "Provas e Trabalhos nos próximos 7 dias recebem prioridade extra na sua grade de estudos.",
+      "Cada tópico concluído entra no ciclo de revisão espaçada 1/7/30d e aparece no dia certo para fixação.",
     ],
     icon: BookOpen,
   },
   {
     id: "studio",
-    shortLabel: "4. Estúdio Pomodoro",
-    title: "Foque com timer Pomodoro e som ambiente nativo",
+    shortLabel: "3. Estúdio Pomodoro",
+    title: "Foque no Estúdio Pomodoro com som ambiente nativo",
     summary:
-      "Inicie sessões direto de qualquer bloco do cronograma ou selecione a matéria no Estúdio. Ao finalizar, o tempo líquido é somado automaticamente.",
+      "Inicie sessões direto de qualquer bloco do cronograma ou escolha a matéria no Estúdio Pomodoro. Ao concluir o ciclo, o tempo líquido entra automaticamente no seu histórico.",
     highlights: [
-      "Use sons ambiente gerados localmente via Web Audio (ruído marrom ou chuva leve) sem depender de internet.",
-      "Ajuste os tempos padrão do Pomodoro e faça backup JSON a qualquer momento em Configurações.",
+      "Ative sons ambiente gerados localmente via Web Audio (ruído marrom ou chuva leve) sem depender de arquivos externos.",
+      "Personalize foco, pausa curta e pausa longa a qualquer momento em Configurações.",
     ],
     icon: Timer,
     secondaryIcon: Volume2,
+  },
+  {
+    id: "performance",
+    shortLabel: "4. Desempenho",
+    title: "Acompanhe Radar de matérias e Constância Mensal",
+    summary:
+      "Visualize equilíbrio entre disciplinas e ritmo real de estudo no módulo de Desempenho, com todos os dados atualizados em tempo real.",
+    highlights: [
+      "Compare horas dedicadas entre disciplinas no Gráfico Radar de matérias junto com sua taxa de acerto em questões.",
+      "Acompanhe sua Constância Mensal com histórico detalhado de sessões e exporte backups em JSON quando quiser.",
+    ],
+    icon: BarChart3,
   },
 ];
 
@@ -111,7 +111,7 @@ function QuickTutorialBody({
               aria-selected={isCurrent}
               onClick={() => onSelectStep(idx)}
               className={[
-                "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                 isCurrent
                   ? "bg-slate-900/[0.08] text-slate-950 border-slate-900/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]"
                   : "border-[#E4E6EF] text-[var(--text-secondary)] hover:bg-black/[0.04] hover:text-[var(--text-primary)] dark:border-white/[0.08] dark:hover:bg-white/[0.05]",
@@ -201,7 +201,7 @@ export function QuickTutorialModal({
             type="button"
             disabled={isFirst}
             onClick={() => setStepIndex((prev) => Math.max(0, prev - 1))}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.10] dark:hover:bg-white/[0.06]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-black/[0.04] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.10] dark:hover:bg-white/[0.06] cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Anterior</span>
@@ -215,7 +215,7 @@ export function QuickTutorialModal({
             <button
               type="button"
               onClick={handleClose}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] cursor-pointer"
             >
               <span>Começar</span>
               <Check className="h-4 w-4" aria-hidden="true" />
@@ -228,7 +228,7 @@ export function QuickTutorialModal({
                   Math.min(TUTORIAL_STEPS.length - 1, prev + 1)
                 )
               }
-              className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.12] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-slate-900/[0.12] dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white dark:hover:bg-white/[0.18] cursor-pointer"
             >
               <span>Próximo</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

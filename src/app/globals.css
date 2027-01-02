@@ -207,33 +207,21 @@ body {
   );
 }
 
-/* Frosted glass modal surface */
+/* Clean dark modal surface matching Creative Life (#0B0D14, border-white/[0.08], rounded-3xl) */
 .app-modal-surface {
-  background-color: var(--surface-modal);
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(255, 255, 255, 0.02) 45%,
-    transparent 100%
-  );
+  background-color: #0b0d14;
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 68px rgba(0, 0, 0, 0.72);
 }
 
 [data-theme="light"] .app-modal-surface {
-  background-color: var(--surface-modal);
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.45) 45%,
-    transparent 100%
-  );
+  background-color: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(28px);
   -webkit-backdrop-filter: blur(28px);
   border: 1px solid #e4e6ef;
-  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 22px 60px rgba(15, 23, 42, 0.14);
 }
 
 /* Internal sub-card surface */

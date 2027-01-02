@@ -37,8 +37,8 @@ export default function TermosPage() {
         <p>
           O {LEGAL_APP_NAME} é disponibilizado gratuitamente para estudantes,
           vestibulandos e concurseiros, com todos os módulos liberados (Início,
-          Cronograma automático, Matérias com Caderno de Erros, Estúdio Pomodoro
-          e Desempenho) sem exigência de cartão de crédito ou restrições de uso.
+          Cronograma automático, Matérias, Estúdio Pomodoro e Desempenho) sem
+          exigência de cartão de crédito ou restrições de uso.
         </p>
       </section>
 
@@ -47,9 +47,9 @@ export default function TermosPage() {
           3. Propriedade do seu conteúdo
         </h2>
         <p>
-          Todas as matérias, tópicos, blocos de estudo, anotações do caderno de
-          erros e métricas registradas pertencem integralmente a você. Você pode
-          exportar uma cópia completa em JSON a qualquer momento.
+          Todas as matérias, tópicos, provas, blocos de estudo e métricas
+          registradas pertencem integralmente a você. Você pode exportar uma
+          cópia completa em JSON a qualquer momento.
         </p>
       </section>
 

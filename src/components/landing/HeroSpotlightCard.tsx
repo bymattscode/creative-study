@@ -27,8 +27,8 @@ const SPOTLIGHT_SLIDES = [
   {
     id: "performance",
     eyebrow: "04 / DESEMPENHO & CONSTÂNCIA",
-    title: "Mapa anual e horas líquidas",
-    summary: "Sequência ativa, horas realizadas e consistência ao longo do ano.",
+    title: "Radar e constância mensal",
+    summary: "Equilíbrio por matéria, horas líquidas e histórico mensal.",
   },
 ] as const;
 

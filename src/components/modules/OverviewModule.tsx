@@ -15,6 +15,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   diffDaysBetweenKeys,
   formatLongPtBrDate,
@@ -83,8 +84,10 @@ interface AggregatedExam extends SubjectExam {
 }
 
 export function OverviewModule() {
+  const { authDisplayName } = useAuth();
   const {
     state,
+    isSandbox,
     todayKey,
     todayWeekday,
     setActiveModule,
@@ -258,7 +261,7 @@ export function OverviewModule() {
           </div>
 
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            {greeting}, {state.profile.name}
+            {greeting}, {(!isSandbox && authDisplayName) || state.profile.name}
           </h1>
         </div>
 
@@ -266,7 +269,7 @@ export function OverviewModule() {
           <button
             type="button"
             onClick={() => setActiveModule("studio")}
-            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-5 py-2.5 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed"
           >
             <Play className="h-4 w-4 fill-current" aria-hidden="true" />
             <span>Iniciar foco</span>
@@ -459,7 +462,7 @@ export function OverviewModule() {
                   Progresso da semana
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                  Semana {state.profile.weekNumber}
+                  Resumo de blocos e horas líquidas
                 </p>
               </div>
               <button

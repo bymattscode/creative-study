@@ -61,7 +61,6 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
       name: "Cálculo II",
       color: "#8B5CF6",
       difficulty: "muito_dificil",
-      weeklyTargetHours: 5,
       topics: [
         {
           id: "top-c1",
@@ -102,23 +101,12 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
           notes: "Capítulos 14 e 15 (derivadas parciais e integrais duplas).",
         },
       ],
-      errorNotes: [
-        {
-          id: "err-1",
-          topic: "Integrais duplas em polares",
-          mistake: "Esqueci de multiplicar pelo jacobiano r antes de integrar.",
-          correction: "Sempre reescrever dA = r · dr · dθ antes de montar os limites.",
-          date: addDaysToKey(todayKey, -2),
-          resolved: false,
-        },
-      ],
     },
     {
       id: "sub-estruturas",
       name: "Estruturas de Dados",
       color: "#A3E635",
       difficulty: "dificil",
-      weeklyTargetHours: 4.5,
       topics: [
         {
           id: "top-e1",
@@ -154,23 +142,12 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
           notes: "Implementar Dijkstra com fila de prioridade binária.",
         },
       ],
-      errorNotes: [
-        {
-          id: "err-2",
-          topic: "Dijkstra",
-          mistake: "Apliquei Dijkstra em grafo com aresta de peso negativo.",
-          correction: "Validar pesos >= 0; com pesos negativos, usar Bellman-Ford.",
-          date: addDaysToKey(todayKey, -1),
-          resolved: true,
-        },
-      ],
     },
     {
       id: "sub-direito",
       name: "Direito Constitucional",
       color: "#38BDF8",
       difficulty: "medio",
-      weeklyTargetHours: 3.5,
       topics: [
         {
           id: "top-d1",
@@ -205,23 +182,12 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
           notes: "90 questões + discursiva em 4h30.",
         },
       ],
-      errorNotes: [
-        {
-          id: "err-3",
-          topic: "Remédios constitucionais",
-          mistake: "Confundi legitimidade de Mandado de Segurança Coletivo com Ação Popular.",
-          correction: "Ação Popular é exclusiva do cidadão eleitor; MS Coletivo exige partido/entidade.",
-          date: addDaysToKey(todayKey, -3),
-          resolved: false,
-        },
-      ],
     },
     {
       id: "sub-fisica",
       name: "Física Mecânica",
       color: "#FBBF24",
       difficulty: "dificil",
-      weeklyTargetHours: 3,
       topics: [
         {
           id: "top-f1",
@@ -251,14 +217,12 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
           notes: "Energia cinética, potencial e colisões.",
         },
       ],
-      errorNotes: [],
     },
     {
       id: "sub-redacao",
       name: "Redação & Argumentação",
       color: "#FB7185",
       difficulty: "facil",
-      weeklyTargetHours: 2,
       topics: [
         {
           id: "top-r1",
@@ -279,7 +243,6 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
         },
       ],
       exams: [],
-      errorNotes: [],
     },
   ];
 
@@ -299,7 +262,6 @@ export function createDemoState(referenceDate: Date = new Date()): StudyAppState
         shortBreakMin: 5,
         longBreakMin: 15,
       },
-      weekNumber: 1,
     },
     subjects,
     studyBlocks: [

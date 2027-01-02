@@ -12,11 +12,13 @@ import { createPortal } from "react-dom";
 import {
   AlertCircle,
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   CalendarDays,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  FastForward,
   GraduationCap,
   MapPin,
   MoreHorizontal,
@@ -25,6 +27,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   SlidersHorizontal,
   Trash2,
   User,
@@ -32,28 +35,37 @@ import {
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
 import {
+  formatLongPtBrDate,
   formatMinutesAsHours,
+  getMondayWeekdayIndex,
+  MONTH_FULL,
+  parseDateKey,
+  toDateKey,
   WEEKDAY_FULL,
   WEEKDAY_SHORT,
 } from "@/lib/date-utils";
 import { computeSubjectEffectiveWeight } from "@/lib/schedule-generator";
 import {
+  EXAM_KIND_LABELS,
   STUDY_BLOCK_TYPE_LABELS,
   SUBJECT_COLORS,
   type ClassCourse,
   type ClassSlot,
+  type ReviewItem,
   type StudyBlock,
   type StudyBlockType,
   type Subject,
+  type SubjectExam,
 } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect, type GlassSelectOption } from "@/components/ui/GlassSelect";
 
-type ScheduleTab = "plan" | "timetable";
+type ScheduleTab = "week" | "month" | "timetable";
 
 const TAB_ITEMS: Array<{ id: ScheduleTab; label: string }> = [
-  { id: "plan", label: "Plano Semanal" },
+  { id: "week", label: "Semana" },
+  { id: "month", label: "Mês" },
   { id: "timetable", label: "Grade de Aulas" },
 ];
 
@@ -79,6 +91,52 @@ function parseTimeToMinutes(timeStr: string): number | null {
 
 function formatHourTick(hour: number): string {
   return `${String(hour).padStart(2, "0")}:00`;
+}
+
+/* ============================================================================
+ * Monthly Calendar Grid Builder (Monday-first 7-column grid)
+ * ========================================================================== */
+
+interface CalendarCell {
+  date: Date;
+  dateKey: string;
+  dayOfMonth: number;
+  weekday: number;
+  inCurrentMonth: boolean;
+}
+
+interface EnrichedExam {
+  exam: SubjectExam;
+  subject: Subject;
+}
+
+function buildMonthCalendarGrid(year: number, month: number): CalendarCell[] {
+  const firstOfMonth = new Date(year, month, 1, 12, 0, 0);
+  const leadingDays = getMondayWeekdayIndex(firstOfMonth);
+  const daysInMonth = new Date(year, month + 1, 0, 12, 0, 0).getDate();
+  const totalCells = Math.ceil((leadingDays + daysInMonth) / 7) * 7;
+  const gridStart = new Date(year, month, 1 - leadingDays, 12, 0, 0);
+
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < totalCells; i++) {
+    const cellDate = new Date(
+      gridStart.getFullYear(),
+      gridStart.getMonth(),
+      gridStart.getDate() + i,
+      12,
+      0,
+      0
+    );
+    cells.push({
+      date: cellDate,
+      dateKey: toDateKey(cellDate),
+      dayOfMonth: cellDate.getDate(),
+      weekday: i % 7,
+      inCurrentMonth:
+        cellDate.getFullYear() === year && cellDate.getMonth() === month,
+    });
+  }
+  return cells;
 }
 
 /* ============================================================================
@@ -1272,18 +1330,30 @@ export function ScheduleModule() {
     toggleBlockOverdue,
     moveBlockToDay,
     deleteStudyBlock,
-    optimizePendingSchedule,
-    advanceWeekSchedule,
+    generateStudyGrid,
+    completeReview,
     addClassCourse,
     updateClassCourse,
     deleteClassCourse,
   } = useStudy();
 
-  const [activeTab, setActiveTab] = useState<ScheduleTab>("plan");
+  const todayDate = useMemo(() => parseDateKey(todayKey), [todayKey]);
+
+  const [activeTab, setActiveTab] = useState<ScheduleTab>("week");
   const [selectedDayFilter, setSelectedDayFilter] = useState<"all" | number>(
     "all"
   );
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Monthly calendar state
+  const [viewYear, setViewYear] = useState<number>(() =>
+    todayDate.getFullYear()
+  );
+  const [viewMonth, setViewMonth] = useState<number>(() =>
+    todayDate.getMonth()
+  );
+  const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
+  const [reviewFeedback, setReviewFeedback] = useState<string | null>(null);
 
   // Study block modal state
   const [blockModalOpen, setBlockModalOpen] = useState(false);
@@ -1335,6 +1405,75 @@ export function ScheduleModule() {
     return [selectedDayFilter];
   }, [selectedDayFilter]);
 
+  // Monthly calendar data (exams, spaced reviews, calendar cells)
+  const allExams = useMemo<EnrichedExam[]>(() => {
+    const list: EnrichedExam[] = [];
+    for (const subject of state.subjects) {
+      for (const exam of subject.exams) {
+        list.push({ exam, subject });
+      }
+    }
+    return list.sort((a, b) => a.exam.date.localeCompare(b.exam.date));
+  }, [state.subjects]);
+
+  const examsByDate = useMemo(() => {
+    const map = new Map<string, EnrichedExam[]>();
+    for (const item of allExams) {
+      const existing = map.get(item.exam.date) ?? [];
+      existing.push(item);
+      map.set(item.exam.date, existing);
+    }
+    return map;
+  }, [allExams]);
+
+  const reviewsByDate = useMemo(() => {
+    const map = new Map<string, ReviewItem[]>();
+    for (const review of state.reviews) {
+      const existing = map.get(review.dueDate) ?? [];
+      existing.push(review);
+      map.set(review.dueDate, existing);
+    }
+    return map;
+  }, [state.reviews]);
+
+  const calendarCells = useMemo(
+    () => buildMonthCalendarGrid(viewYear, viewMonth),
+    [viewYear, viewMonth]
+  );
+
+  const monthKeyPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-`;
+
+  const monthExamCount = useMemo(
+    () => allExams.filter((item) => item.exam.date.startsWith(monthKeyPrefix)).length,
+    [allExams, monthKeyPrefix]
+  );
+
+  const monthReviewCount = useMemo(
+    () => state.reviews.filter((r) => r.dueDate.startsWith(monthKeyPrefix)).length,
+    [state.reviews, monthKeyPrefix]
+  );
+
+  const selectedDateObj = useMemo(
+    () => parseDateKey(selectedDateKey),
+    [selectedDateKey]
+  );
+  const selectedWeekday = useMemo(
+    () => getMondayWeekdayIndex(selectedDateObj),
+    [selectedDateObj]
+  );
+  const selectedDayExams = useMemo(
+    () => examsByDate.get(selectedDateKey) ?? [],
+    [examsByDate, selectedDateKey]
+  );
+  const selectedDayReviews = useMemo(
+    () => reviewsByDate.get(selectedDateKey) ?? [],
+    [reviewsByDate, selectedDateKey]
+  );
+  const selectedDayBlocks = useMemo(
+    () => blocksByDay.get(selectedWeekday) ?? [],
+    [blocksByDay, selectedWeekday]
+  );
+
   // Timetable computation
   const timetable = useMemo(
     () => computeTimetableLayout(state.classCourses),
@@ -1364,18 +1503,49 @@ export function ScheduleModule() {
   }, [state.classCourses]);
 
   // Handlers
-  const handleOptimizePending = () => {
-    const { generatedCount, preservedCompletedCount } =
-      optimizePendingSchedule();
+  const handleGenerateStudyGrid = () => {
+    const { generatedCount, preservedCompletedCount } = generateStudyGrid();
     setStatusBanner(
-      `${generatedCount} ${generatedCount === 1 ? "bloco otimizado" : "blocos otimizados"} · ${preservedCompletedCount} ${preservedCompletedCount === 1 ? "concluído preservado" : "concluídos preservados"}`
+      `Grade atualizada: ${generatedCount} ${generatedCount === 1 ? "bloco gerado" : "blocos gerados"} · ${preservedCompletedCount} ${preservedCompletedCount === 1 ? "concluído preservado" : "concluídos preservados"}`
     );
   };
 
-  const handleAdvanceWeek = () => {
-    const { generatedCount, nextWeekNumber } = advanceWeekSchedule();
-    setStatusBanner(
-      `Semana ${nextWeekNumber} gerada com próximos módulos · ${generatedCount} ${generatedCount === 1 ? "bloco planejado" : "blocos planejados"}`
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleJumpToToday = () => {
+    setViewYear(todayDate.getFullYear());
+    setViewMonth(todayDate.getMonth());
+    setSelectedDateKey(todayKey);
+  };
+
+  const handleSelectCalendarCell = (cell: CalendarCell) => {
+    setSelectedDateKey(cell.dateKey);
+    if (!cell.inCurrentMonth) {
+      setViewYear(cell.date.getFullYear());
+      setViewMonth(cell.date.getMonth());
+    }
+  };
+
+  const handleCompleteReviewFromMonth = (review: ReviewItem) => {
+    completeReview(review.id);
+    setReviewFeedback(
+      `Revisão "${review.topic}" concluída e avançada para o próximo ciclo.`
     );
   };
 
@@ -1425,20 +1595,20 @@ export function ScheduleModule() {
 
   return (
     <div className="space-y-6">
-      {/* Header + 2 Sub-tabs */}
+      {/* Header + 3-View Switcher */}
       <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
-            Cronograma · Semana {state.profile.weekNumber}
+            Cronograma
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Organize blocos automáticos por dificuldade e visualize sua grade fixa de aulas.
+            Grade semanal automática por dificuldade, visão mensal de entregas e grade fixa de aulas.
           </p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Seções do cronograma"
+          aria-label="Visualizações do cronograma"
           className="inline-flex shrink-0 self-start rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] p-1 dark:border-white/[0.10] dark:bg-white/[0.03] sm:self-auto"
         >
           {TAB_ITEMS.map((tab) => {
@@ -1451,7 +1621,7 @@ export function ScheduleModule() {
                 aria-selected={isActive}
                 onClick={() => setActiveTab(tab.id)}
                 className={[
-                  "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                  "rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors sm:px-4",
                   isActive
                     ? ELEVATED_SELECTED_CLASS
                     : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -1465,30 +1635,20 @@ export function ScheduleModule() {
       </section>
 
       {/* ====================================================================
-       * Sub-tab 1: Plano Semanal
+       * Sub-tab 1: Semana
        * ================================================================== */}
-      {activeTab === "plan" && (
+      {activeTab === "week" && (
         <div className="space-y-5">
           {/* Action Buttons Row */}
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={handleOptimizePending}
+              onClick={handleGenerateStudyGrid}
               disabled={state.subjects.length === 0}
-              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              <span>Otimizar Pendentes</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleAdvanceWeek}
-              disabled={state.subjects.length === 0}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] px-4 py-2 text-sm font-medium text-[var(--text-primary)] transition-colors hover:bg-slate-900/[0.08] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.12] dark:bg-white/[0.04] dark:hover:bg-white/[0.09]"
-            >
-              <FastForward className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
-              <span>Avançar Semana</span>
+              <span>Gerar grade de estudos</span>
             </button>
 
             <button
@@ -1832,7 +1992,588 @@ export function ScheduleModule() {
       )}
 
       {/* ====================================================================
-       * Sub-tab 2: Grade de Aulas
+       * Sub-tab 2: Mês (Interactive Monthly Calendar + Day Details Panel)
+       * ================================================================== */}
+      {activeTab === "month" && (
+        <div className="space-y-5">
+          {/* Header Action Row */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1 font-medium text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+                <CalendarClock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {monthExamCount}{" "}
+                  {monthExamCount === 1 ? "avaliação no mês" : "avaliações no mês"}
+                </span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1 font-medium text-[var(--text-secondary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+                <RotateCcw className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {monthReviewCount}{" "}
+                  {monthReviewCount === 1 ? "revisão no mês" : "revisões no mês"}
+                </span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1 font-medium text-[var(--text-secondary)] dark:border-white/[0.10] dark:bg-white/[0.05]">
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="tabular-nums">
+                  {state.studyBlocks.length}{" "}
+                  {state.studyBlocks.length === 1 ? "bloco semanal" : "blocos semanais"}
+                </span>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openAddBlockModal(selectedWeekday)}
+              className="inline-flex self-start items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed sm:self-auto"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Novo bloco</span>
+            </button>
+          </div>
+
+          {reviewFeedback && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="cs-subcard flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-sm text-[var(--text-primary)]"
+            >
+              <div className="flex items-center gap-2.5">
+                <span
+                  className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                  aria-hidden="true"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                </span>
+                <span className="font-medium">{reviewFeedback}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewFeedback(null)}
+                aria-label="Fechar aviso"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-slate-900/[0.06] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
+          {/* Monthly Calendar + Day Details Split Layout */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            {/* Left/Main: Interactive Monthly Calendar */}
+            <GlassCard padding="md" className="space-y-4 lg:col-span-7 xl:col-span-8">
+              {/* Month Navigation Header */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    aria-label="Mês anterior"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] text-[var(--text-secondary)] transition-colors hover:bg-slate-900/[0.08] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.10]"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
+                  <h2 className="min-w-[164px] text-center font-display text-base font-semibold tracking-tight text-[var(--text-primary)] sm:text-lg">
+                    {MONTH_FULL[viewMonth]} {viewYear}
+                  </h2>
+
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    aria-label="Próximo mês"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] text-[var(--text-secondary)] transition-colors hover:bg-slate-900/[0.08] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:bg-white/[0.04] dark:hover:bg-white/[0.10]"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleJumpToToday}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-slate-900/[0.08] dark:border-white/[0.12] dark:bg-white/[0.04] dark:hover:bg-white/[0.09]"
+                >
+                  <span>Hoje</span>
+                </button>
+              </div>
+
+              {/* Weekday Column Headers (Mon..Sun) */}
+              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+                {WEEKDAY_SHORT.map((label) => (
+                  <div
+                    key={label}
+                    className="py-1 text-center text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+                  >
+                    {label}
+                  </div>
+                ))}
+              </div>
+
+              {/* 7-Column Calendar Cells */}
+              <div
+                role="region"
+                aria-label={`Calendário de ${MONTH_FULL[viewMonth]} ${viewYear}`}
+                className="grid grid-cols-7 gap-1.5 sm:gap-2"
+              >
+                {calendarCells.map((cell) => {
+                  const isToday = cell.dateKey === todayKey;
+                  const isSelected = cell.dateKey === selectedDateKey;
+                  const cellBlocks = blocksByDay.get(cell.weekday) ?? [];
+                  const cellReviews = reviewsByDate.get(cell.dateKey) ?? [];
+                  const cellExams = examsByDate.get(cell.dateKey) ?? [];
+
+                  const uniqueBlockColors: string[] = [];
+                  for (const blk of cellBlocks) {
+                    const color =
+                      subjectById.get(blk.subjectId)?.color ?? "#8B5CF6";
+                    if (!uniqueBlockColors.includes(color)) {
+                      uniqueBlockColors.push(color);
+                    }
+                    if (uniqueBlockColors.length >= 4) break;
+                  }
+
+                  const summaryParts: string[] = [];
+                  if (cellBlocks.length > 0) {
+                    summaryParts.push(
+                      `${cellBlocks.length} ${cellBlocks.length === 1 ? "bloco" : "blocos"}`
+                    );
+                  }
+                  if (cellReviews.length > 0) {
+                    summaryParts.push(
+                      `${cellReviews.length} ${cellReviews.length === 1 ? "revisão" : "revisões"}`
+                    );
+                  }
+                  if (cellExams.length > 0) {
+                    summaryParts.push(
+                      `${cellExams.length} ${cellExams.length === 1 ? "avaliação" : "avaliações"}`
+                    );
+                  }
+
+                  const cellAriaLabel = `${cell.dayOfMonth} de ${MONTH_FULL[cell.date.getMonth()].toLowerCase()} de ${cell.date.getFullYear()}${
+                    isToday ? " (hoje)" : ""
+                  }${summaryParts.length > 0 ? `: ${summaryParts.join(", ")}` : ""}`;
+
+                  return (
+                    <button
+                      key={cell.dateKey}
+                      type="button"
+                      onClick={() => handleSelectCalendarCell(cell)}
+                      aria-label={cellAriaLabel}
+                      aria-pressed={isSelected}
+                      className={[
+                        "group flex min-h-[76px] flex-col justify-between rounded-2xl border p-1.5 text-left transition-colors sm:min-h-[92px] sm:p-2",
+                        isSelected
+                          ? ELEVATED_SELECTED_CLASS
+                          : cell.inCurrentMonth
+                            ? "border-[#E4E6EF]/80 bg-slate-900/[0.015] hover:border-slate-900/[0.16] hover:bg-slate-900/[0.04] dark:border-white/[0.07] dark:bg-white/[0.02] dark:hover:border-white/[0.16] dark:hover:bg-white/[0.05]"
+                            : "border-transparent bg-transparent opacity-45 hover:opacity-75",
+                      ].join(" ")}
+                    >
+                      {/* Day Number Row */}
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={[
+                            "inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums",
+                            isToday
+                              ? "bg-slate-950 text-white dark:bg-white dark:text-[#09090B]"
+                              : isSelected
+                                ? "text-[var(--text-primary)]"
+                                : "text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]",
+                          ].join(" ")}
+                        >
+                          {cell.dayOfMonth}
+                        </span>
+
+                        {isToday && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent-lime-fill)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+
+                      {/* Event Indicators */}
+                      <div className="mt-1 space-y-1">
+                        {cellExams.length > 0 && (
+                          <div className="flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+                            <span
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                              aria-hidden="true"
+                            />
+                            <span className="hidden truncate sm:inline">
+                              {cellExams.length === 1
+                                ? cellExams[0].exam.title
+                                : `${cellExams.length} provas`}
+                            </span>
+                            <span className="tabular-nums sm:hidden">
+                              {cellExams.length}
+                            </span>
+                          </div>
+                        )}
+
+                        {cellReviews.length > 0 && (
+                          <div className="flex items-center gap-1 rounded-md bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-800 dark:bg-violet-400/15 dark:text-violet-300">
+                            <span
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500"
+                              aria-hidden="true"
+                            />
+                            <span className="hidden truncate tabular-nums sm:inline">
+                              {cellReviews.length} rev.
+                            </span>
+                            <span className="tabular-nums sm:hidden">
+                              {cellReviews.length}
+                            </span>
+                          </div>
+                        )}
+
+                        {cellBlocks.length > 0 && (
+                          <div className="flex items-center justify-between gap-1 pt-0.5">
+                            <div className="flex items-center gap-0.5">
+                              {uniqueBlockColors.map((hex) => (
+                                <span
+                                  key={hex}
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: hex }}
+                                  aria-hidden="true"
+                                />
+                              ))}
+                            </div>
+                            <span className="hidden text-[10px] font-medium tabular-nums text-[var(--text-muted)] sm:inline">
+                              {cellBlocks.length}b
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Compact Legend */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#E4E6EF] pt-3 text-[11px] text-[var(--text-muted)] dark:border-white/[0.08]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 rounded-full bg-amber-500"
+                    aria-hidden="true"
+                  />
+                  <span>Provas e trabalhos</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 rounded-full bg-violet-500"
+                    aria-hidden="true"
+                  />
+                  <span>Revisões espaçadas</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2 w-2 rounded-full bg-slate-400 dark:bg-white/40"
+                    aria-hidden="true"
+                  />
+                  <span>Blocos de estudo do dia</span>
+                </span>
+              </div>
+            </GlassCard>
+
+            {/* Right / Below: Day Details Panel */}
+            <GlassCard
+              padding="md"
+              className="space-y-5 lg:col-span-5 lg:sticky lg:top-6 xl:col-span-4"
+            >
+              {/* Selected Day Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-[#E4E6EF] pb-4 dark:border-white/[0.08]">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Detalhes do dia
+                    </span>
+                    {selectedDateKey === todayKey && (
+                      <span className="inline-flex items-center rounded-full border border-slate-900/[0.14] bg-slate-900/[0.08] px-2 py-0.5 text-[10px] font-semibold text-slate-950 dark:border-white/[0.15] dark:bg-white/[0.12] dark:text-white">
+                        Hoje
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="mt-1 font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                    {formatLongPtBrDate(selectedDateObj)} de {selectedDateObj.getFullYear()}
+                  </h3>
+                  <p className="mt-0.5 text-xs tabular-nums text-[var(--text-muted)]">
+                    {selectedDayExams.length}{" "}
+                    {selectedDayExams.length === 1 ? "avaliação" : "avaliações"} ·{" "}
+                    {selectedDayReviews.length}{" "}
+                    {selectedDayReviews.length === 1 ? "revisão" : "revisões"} ·{" "}
+                    {selectedDayBlocks.length}{" "}
+                    {selectedDayBlocks.length === 1 ? "bloco" : "blocos"}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openAddBlockModal(selectedWeekday)}
+                  aria-label={`Adicionar bloco em ${WEEKDAY_FULL[selectedWeekday]}`}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E4E6EF] text-[var(--text-secondary)] transition-colors hover:bg-slate-900/[0.06] hover:text-[var(--text-primary)] dark:border-white/[0.10] dark:hover:bg-white/[0.08]"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* 1. Provas e Trabalhos */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <CalendarClock
+                      className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400"
+                      aria-hidden="true"
+                    />
+                    <span>Provas e Trabalhos</span>
+                  </h4>
+                  <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                    {selectedDayExams.length}
+                  </span>
+                </div>
+
+                {selectedDayExams.length === 0 ? (
+                  <p className="cs-subcard rounded-2xl px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
+                    Nenhuma avaliação agendada para esta data.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {selectedDayExams.map(({ exam, subject }) => (
+                      <li
+                        key={exam.id}
+                        className="cs-subcard rounded-2xl p-3 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: subject.color }}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+                              {exam.title}
+                            </span>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-300">
+                            {EXAM_KIND_LABELS[exam.kind]}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                          <span>{subject.name}</span>
+                          <span className="text-[var(--text-muted)]">·</span>
+                          <span className="tabular-nums font-medium">
+                            Peso {exam.weight}
+                          </span>
+                        </div>
+
+                        {exam.notes && (
+                          <p className="text-xs text-[var(--text-muted)]">
+                            {exam.notes}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* 2. Revisões espaçadas */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <RotateCcw
+                      className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400"
+                      aria-hidden="true"
+                    />
+                    <span>Revisões espaçadas</span>
+                  </h4>
+                  <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                    {selectedDayReviews.length}
+                  </span>
+                </div>
+
+                {selectedDayReviews.length === 0 ? (
+                  <p className="cs-subcard rounded-2xl px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
+                    Nenhuma revisão espaçada prevista para esta data.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {selectedDayReviews.map((review) => {
+                      const subject = subjectById.get(review.subjectId);
+                      const subjectName = subject?.name ?? "Matéria";
+                      const subjectColor = subject?.color ?? "#8B5CF6";
+                      const stepDays =
+                        review.intervals[review.intervalIndex] ?? 7;
+
+                      return (
+                        <li
+                          key={review.id}
+                          className="cs-subcard flex items-start justify-between gap-3 rounded-2xl p-3"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: subjectColor }}
+                                aria-hidden="true"
+                              />
+                              <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+                                {review.topic}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                              <span className="truncate">{subjectName}</span>
+                              <span className="text-[var(--text-muted)]">·</span>
+                              <span className="inline-flex items-center rounded-full border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-700 dark:border-violet-400/25 dark:bg-violet-400/10 dark:text-violet-300">
+                                Rev. {stepDays}d
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCompleteReviewFromMonth(review)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-slate-900/[0.10] dark:border-white/[0.12] dark:bg-white/[0.06] dark:hover:bg-white/[0.12]"
+                          >
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Concluir</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              {/* 3. Blocos de estudo do dia */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Blocos de estudo ({WEEKDAY_SHORT[selectedWeekday]})</span>
+                  </h4>
+                  <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                    {formatMinutesAsHours(
+                      selectedDayBlocks.reduce((acc, b) => acc + b.durationMin, 0)
+                    )}
+                  </span>
+                </div>
+
+                {selectedDayBlocks.length === 0 ? (
+                  <div className="cs-subcard flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5 text-xs text-[var(--text-muted)]">
+                    <span>
+                      Nenhum bloco para{" "}
+                      {WEEKDAY_FULL[selectedWeekday].toLowerCase()}.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openAddBlockModal(selectedWeekday)}
+                      className="shrink-0 font-medium text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+                    >
+                      + Adicionar
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {selectedDayBlocks.map((block) => {
+                      const subject = subjectById.get(block.subjectId);
+                      const subjectName = subject?.name ?? "Matéria removida";
+                      const subjectColor = subject?.color ?? "#8B5CF6";
+
+                      return (
+                        <li
+                          key={block.id}
+                          className="cs-subcard rounded-2xl p-3 space-y-2.5"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{ backgroundColor: subjectColor }}
+                                aria-hidden="true"
+                              />
+                              <span
+                                className={[
+                                  "truncate text-sm font-medium",
+                                  block.completed
+                                    ? "text-[var(--text-muted)] line-through"
+                                    : "text-[var(--text-primary)]",
+                                ].join(" ")}
+                              >
+                                {subjectName}
+                              </span>
+                              <span className="inline-flex items-center rounded-full border border-[#E4E6EF] bg-slate-900/[0.04] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)] dark:border-white/[0.09] dark:bg-white/[0.05]">
+                                {STUDY_BLOCK_TYPE_LABELS[block.type]}
+                              </span>
+                              <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                                {block.durationMin} min
+                              </span>
+                            </div>
+
+                            {block.topic && (
+                              <p
+                                className={[
+                                  "truncate text-xs",
+                                  block.completed
+                                    ? "text-[var(--text-muted)] line-through"
+                                    : "text-[var(--text-secondary)]",
+                                ].join(" ")}
+                              >
+                                {block.topic}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleStudyBlock(block.id)}
+                              aria-pressed={block.completed}
+                              className={[
+                                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                                block.completed
+                                  ? ELEVATED_SELECTED_CLASS
+                                  : "border-[#E4E6EF] bg-slate-900/[0.03] text-[var(--text-primary)] hover:bg-slate-900/[0.08] dark:border-white/[0.12] dark:bg-white/[0.04] dark:hover:bg-white/[0.10]",
+                              ].join(" ")}
+                            >
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                {block.completed ? "Concluído" : "Concluir"}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                launchFocusSession({
+                                  subjectId: block.subjectId,
+                                  type: block.type,
+                                  topic: block.topic,
+                                  durationMin: block.durationMin,
+                                  blockId: block.id,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E6EF] bg-slate-900/[0.03] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-slate-900/[0.08] hover:text-[var(--text-primary)] dark:border-white/[0.12] dark:bg-white/[0.04] dark:hover:bg-white/[0.10]"
+                            >
+                              <Play className="h-3 w-3" aria-hidden="true" />
+                              <span>Estudar agora</span>
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+            </GlassCard>
+          </div>
+        </div>
+      )}
+
+      {/* ====================================================================
+       * Sub-tab 3: Grade de Aulas
        * ================================================================== */}
       {activeTab === "timetable" && (
         <div className="space-y-5">
@@ -1872,7 +2613,7 @@ export function ScheduleModule() {
             <button
               type="button"
               onClick={openAddCourseModal}
-              className="inline-flex self-start items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 sm:self-auto"
+              className="inline-flex self-start items-center gap-1.5 rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] active:scale-[0.99] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed sm:self-auto"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Nova disciplina</span>
@@ -2205,7 +2946,7 @@ export function ScheduleModule() {
               type="submit"
               form={BLOCK_FORM_ID}
               disabled={state.subjects.length === 0}
-              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed"
             >
               {editingBlock ? "Salvar alterações" : "Adicionar bloco"}
             </button>
@@ -2252,7 +2993,7 @@ export function ScheduleModule() {
             <button
               type="submit"
               form={COURSE_FORM_ID}
-              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed"
             >
               {editingCourse ? "Salvar disciplina" : "Adicionar disciplina"}
             </button>

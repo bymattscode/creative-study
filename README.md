@@ -5,10 +5,10 @@ Sistema **100% gratuito** de organização de estudos para universitários, vest
 ## Recursos principais
 
 - **Início (Painel diário):** blocos de "O que estudar hoje" com atalho direto para o Estúdio, progresso semanal, contagem regressiva de provas, fila de revisões espaçadas (1/7/30 dias) e mapa anual de constância (365 dias).
-- **Cronograma automático (`Plano Semanal` + `Grade de Aulas`):** algoritmo ponderado por dificuldade (`Muito Fácil` a `Muito Difícil`) com bônus automático de +2 para matérias com prova nos próximos 7 dias, intercalação de disciplinas, alternância `Teoria -> Questões -> Revisão`, `Otimizar Pendentes` preservando blocos concluídos e `Avançar Semana`.
-- **Matérias:** cadastro com cor, dificuldade e carga semanal; visão interna com **Tópicos / Módulos** (disparando revisões 1/7/30d ao concluir), **Provas e Trabalhos** (data + peso) e **Caderno de Erros**.
+- **Cronograma automático (`Semana` | `Mês` | `Grade de Aulas`):** algoritmo ponderado por dificuldade (`Muito Fácil` a `Muito Difícil`) com bônus automático de +2 para matérias com prova nos próximos 7 dias, intercalação de disciplinas, alternância `Teoria -> Questões -> Revisão`, botão `Gerar grade de estudos` preservando blocos concluídos e visão mensal interativa.
+- **Matérias:** cadastro limpo com nome, cor e dificuldade; tópicos com disparo de revisão 1/7/30d e provas/trabalhos visíveis diretamente no painel da disciplina.
 - **Estúdio (Foco & Pomodoro):** modos `Pomodoro 25/5`, `Deep Study 50/10` e `Personalizado`, vínculo com matéria/tópico/bloco, registro automático no histórico e no heatmap, e som ambiente leve via Web Audio API (`Silêncio`, `Ruído Marrom`, `Chuva leve`).
-- **Desempenho:** horas focadas, comparação **Planejado vs. Realizado** por matéria, taxa de conclusão semanal e registro rápido de questões/simulados.
+- **Desempenho:** KPIs limpos, Gráfico Radar de Matérias (`Horas estudadas` | `Domínio / Acertos`), Constância Mensal com filtro de meses anteriores, comparação Planejado vs. Realizado e registro rápido de questões.
 - **Configurações (`Rotina` | `Sistema`):** perfil de estudante, dias ativos (`D S T Q Q S S`), horas livres por dia em incrementos de 30 min, Pomodoro padrão, tema Escuro/Claro e backup/importação JSON validado.
 
 ## Stack tecnológica

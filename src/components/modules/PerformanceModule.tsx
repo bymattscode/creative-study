@@ -3,8 +3,9 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
-  BarChart3,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Flame,
   Plus,
@@ -14,17 +15,69 @@ import {
 } from "lucide-react";
 import { useStudy } from "@/context/StudyContext";
 import {
+  MONTH_FULL,
+  WEEKDAY_SHORT,
   formatMinutesAsHours,
   formatShortPtBrDate,
+  getMondayWeekdayIndex,
   getWeekDateKeys,
   parseDateKey,
+  toDateKey,
 } from "@/lib/date-utils";
 import type { Subject } from "@/lib/storage";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { GlassModal } from "@/components/ui/GlassModal";
 import { GlassSelect, type GlassSelectOption } from "@/components/ui/GlassSelect";
+import {
+  SubjectRadarChart,
+  type SubjectRadarDatum,
+} from "@/components/ui/SubjectRadarChart";
 
 const QUESTION_FORM_ID = "performance-question-log-form";
+
+type RadarMode = "hours" | "mastery";
+
+const ELEVATED_SELECTED_CLASS =
+  "bg-slate-900/[0.08] text-slate-950 border-slate-900/[0.14] dark:bg-white/[0.12] dark:text-white dark:border-white/[0.15]";
+
+const PRIMARY_LIME_BUTTON_CLASS =
+  "bg-[#B8FF00] text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:bg-slate-900/[0.08] disabled:text-slate-400 disabled:hover:bg-slate-900/[0.08] dark:disabled:bg-white/[0.08] dark:disabled:text-zinc-500 dark:disabled:hover:bg-white/[0.08] disabled:cursor-not-allowed";
+
+const INTENSITY_CLASSES = [
+  "bg-black/[0.05] text-[var(--text-muted)] dark:bg-white/[0.05]",
+  "bg-[#65A30D]/20 text-[var(--text-primary)] dark:bg-[#B8FF00]/20",
+  "bg-[#65A30D]/40 text-[var(--text-primary)] dark:bg-[#B8FF00]/40",
+  "bg-[#65A30D]/70 text-white dark:bg-[#B8FF00]/70 dark:text-[#09090B]",
+  "bg-[#65A30D] font-semibold text-white dark:bg-[#B8FF00] dark:text-[#09090B]",
+] as const;
+
+const LEGEND_SWATCH_CLASSES = [
+  "bg-black/[0.05] dark:bg-white/[0.05]",
+  "bg-[#65A30D]/20 dark:bg-[#B8FF00]/20",
+  "bg-[#65A30D]/40 dark:bg-[#B8FF00]/40",
+  "bg-[#65A30D]/70 dark:bg-[#B8FF00]/70",
+  "bg-[#65A30D] dark:bg-[#B8FF00]",
+] as const;
+
+function getIntensityLevel(minutes: number): 0 | 1 | 2 | 3 | 4 {
+  if (minutes <= 0) return 0;
+  if (minutes < 30) return 1;
+  if (minutes < 60) return 2;
+  if (minutes < 120) return 3;
+  return 4;
+}
+
+function createShortSubjectLabel(name: string): string {
+  const clean = name.trim();
+  if (clean.length <= 12) return clean;
+  const words = clean.split(/\s+/);
+  if (words.length >= 2 && words[0].length <= 10) {
+    const secondPart = words[1].slice(0, 3);
+    const candidate = `${words[0]} ${secondPart}.`;
+    if (candidate.length <= 14) return candidate;
+  }
+  return `${clean.slice(0, 11)}.`;
+}
 
 interface QuestionFormErrors {
   subjectId?: string;
@@ -319,6 +372,7 @@ export function PerformanceModule() {
   const {
     state,
     todayKey,
+    minutesByDate,
     streakStats,
     totalNetMinutes,
     questionAccuracy,
@@ -326,6 +380,57 @@ export function PerformanceModule() {
   } = useStudy();
 
   const [isQuestionModalOpen, setIsQuestionModalOpen] = useState(false);
+  const [radarMode, setRadarMode] = useState<RadarMode>("hours");
+
+  // Monthly Consistency calendar state
+  const currentMonthAnchor = useMemo(() => {
+    const todayDate = parseDateKey(todayKey);
+    return {
+      year: todayDate.getFullYear(),
+      month: todayDate.getMonth(),
+    };
+  }, [todayKey]);
+
+  const [viewedMonth, setViewedMonth] = useState<{
+    year: number;
+    month: number;
+  }>(() => currentMonthAnchor);
+
+  const [hoveredDayKey, setHoveredDayKey] = useState<string | null>(null);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+
+  const isViewingCurrentMonth =
+    viewedMonth.year === currentMonthAnchor.year &&
+    viewedMonth.month === currentMonthAnchor.month;
+
+  const handlePrevMonth = () => {
+    setHoveredDayKey(null);
+    setSelectedDayKey(null);
+    setViewedMonth((prev) => {
+      if (prev.month === 0) {
+        return { year: prev.year - 1, month: 11 };
+      }
+      return { year: prev.year, month: prev.month - 1 };
+    });
+  };
+
+  const handleNextMonth = () => {
+    if (isViewingCurrentMonth) return;
+    setHoveredDayKey(null);
+    setSelectedDayKey(null);
+    setViewedMonth((prev) => {
+      if (prev.month === 11) {
+        return { year: prev.year + 1, month: 0 };
+      }
+      return { year: prev.year, month: prev.month + 1 };
+    });
+  };
+
+  const handleJumpCurrentMonth = () => {
+    setHoveredDayKey(null);
+    setSelectedDayKey(null);
+    setViewedMonth(currentMonthAnchor);
+  };
 
   const subjectMap = useMemo(() => {
     const map = new Map<string, Subject>();
@@ -335,7 +440,7 @@ export function PerformanceModule() {
     return map;
   }, [state.subjects]);
 
-  // Weekly block completion KPI
+  // 1. Weekly block completion KPI
   const weeklyBlockStats = useMemo(() => {
     const totalBlocks = state.studyBlocks.length;
     const completedBlocks = state.studyBlocks.filter((b) => b.completed).length;
@@ -344,7 +449,139 @@ export function PerformanceModule() {
     return { totalBlocks, completedBlocks, rate };
   }, [state.studyBlocks]);
 
-  // Current week Planned vs Actual per subject
+  // 2A. Radar Chart Data (Hours studied vs Mastery / Question accuracy)
+  const radarData: SubjectRadarDatum[] = useMemo(() => {
+    if (state.subjects.length === 0) return [];
+
+    if (radarMode === "hours") {
+      const minutesBySubject = new Map<string, number>();
+      for (const session of state.studySessions) {
+        minutesBySubject.set(
+          session.subjectId,
+          (minutesBySubject.get(session.subjectId) ?? 0) + session.durationMin
+        );
+      }
+
+      const rawMinutes = state.subjects.map(
+        (subject) => minutesBySubject.get(subject.id) ?? 0
+      );
+      const maxMinutes = Math.max(0, ...rawMinutes);
+
+      return state.subjects.map((subject, idx) => {
+        const mins = rawMinutes[idx];
+        const normalized =
+          maxMinutes > 0 ? Math.round((mins / maxMinutes) * 100) : 0;
+        return {
+          id: subject.id,
+          label: subject.name,
+          shortLabel: createShortSubjectLabel(subject.name),
+          value: normalized,
+          displayValue: mins > 0 ? formatMinutesAsHours(mins) : "0h",
+          color: subject.color,
+        };
+      });
+    }
+
+    // Mastery / Accuracy mode (0..100%)
+    const qStats = new Map<string, { correct: number; total: number }>();
+    for (const log of state.questionLogs) {
+      const cur = qStats.get(log.subjectId) ?? { correct: 0, total: 0 };
+      qStats.set(log.subjectId, {
+        correct: cur.correct + log.correct,
+        total: cur.total + log.total,
+      });
+    }
+
+    return state.subjects.map((subject) => {
+      const totalTopics = subject.topics.length;
+      const completedTopics = subject.topics.filter((t) => t.completed).length;
+      const topicMastery =
+        totalTopics > 0 ? (completedTopics / totalTopics) * 100 : null;
+
+      const q = qStats.get(subject.id);
+      const questionRate =
+        q && q.total > 0 ? (q.correct / q.total) * 100 : null;
+
+      let blended = 0;
+      if (topicMastery !== null && questionRate !== null) {
+        blended = Math.round((topicMastery + questionRate) / 2);
+      } else if (questionRate !== null) {
+        blended = Math.round(questionRate);
+      } else if (topicMastery !== null) {
+        blended = Math.round(topicMastery);
+      }
+
+      return {
+        id: subject.id,
+        label: subject.name,
+        shortLabel: createShortSubjectLabel(subject.name),
+        value: blended,
+        displayValue: `${blended}%`,
+        color: subject.color,
+      };
+    });
+  }, [radarMode, state.subjects, state.studySessions, state.questionLogs]);
+
+  // 2B. Monthly Consistency Calendar Data
+  const monthlyCalendar = useMemo(() => {
+    const firstDay = new Date(viewedMonth.year, viewedMonth.month, 1, 12);
+    const leadingEmptySlots = getMondayWeekdayIndex(firstDay);
+    const daysInMonth = new Date(
+      viewedMonth.year,
+      viewedMonth.month + 1,
+      0
+    ).getDate();
+
+    const days: {
+      day: number;
+      dateKey: string;
+      minutes: number;
+      level: 0 | 1 | 2 | 3 | 4;
+      isToday: boolean;
+      isFuture: boolean;
+      formattedLabel: string;
+    }[] = [];
+
+    let activeDaysCount = 0;
+    let totalMinutes = 0;
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(viewedMonth.year, viewedMonth.month, day, 12);
+      const dateKey = toDateKey(d);
+      const minutes = minutesByDate[dateKey] ?? 0;
+      if (minutes > 0 && dateKey <= todayKey) {
+        activeDaysCount += 1;
+        totalMinutes += minutes;
+      }
+      days.push({
+        day,
+        dateKey,
+        minutes,
+        level: getIntensityLevel(minutes),
+        isToday: dateKey === todayKey,
+        isFuture: dateKey > todayKey,
+        formattedLabel: `${day} de ${MONTH_FULL[viewedMonth.month].toLowerCase()}`,
+      });
+    }
+
+    return {
+      leadingEmptySlots,
+      days,
+      activeDaysCount,
+      totalMinutes,
+      monthTitle: `${MONTH_FULL[viewedMonth.month]} ${viewedMonth.year}`,
+    };
+  }, [viewedMonth, minutesByDate, todayKey]);
+
+  const activeCalendarDay = useMemo(() => {
+    const targetKey = hoveredDayKey ?? selectedDayKey;
+    if (!targetKey) return null;
+    return (
+      monthlyCalendar.days.find((cell) => cell.dateKey === targetKey) ?? null
+    );
+  }, [hoveredDayKey, selectedDayKey, monthlyCalendar.days]);
+
+  // 3A. Current week Planned vs Actual per subject (strictly from weekly studyBlocks vs studySessions)
   const plannedVsActual = useMemo(() => {
     const weekSet = new Set(getWeekDateKeys(parseDateKey(todayKey)));
 
@@ -366,11 +603,7 @@ export function PerformanceModule() {
     }
 
     const rows = state.subjects.map((subject) => {
-      const fromBlocks = plannedBySubject.get(subject.id) ?? 0;
-      const plannedMin =
-        fromBlocks > 0
-          ? fromBlocks
-          : Math.round(subject.weeklyTargetHours * 60);
+      const plannedMin = plannedBySubject.get(subject.id) ?? 0;
       const actualMin = actualBySubject.get(subject.id) ?? 0;
       const attainment =
         plannedMin > 0
@@ -386,7 +619,6 @@ export function PerformanceModule() {
         plannedMin,
         actualMin,
         attainment,
-        usedTargetFallback: fromBlocks === 0,
       };
     });
 
@@ -412,59 +644,7 @@ export function PerformanceModule() {
     };
   }, [state.subjects, state.studyBlocks, state.studySessions, todayKey]);
 
-  // Cumulative all-time distribution by subject (sorted descending)
-  const subjectDistribution = useMemo(() => {
-    const minsBySubject = new Map<string, number>();
-    let deletedMins = 0;
-
-    for (const session of state.studySessions) {
-      if (subjectMap.has(session.subjectId)) {
-        minsBySubject.set(
-          session.subjectId,
-          (minsBySubject.get(session.subjectId) ?? 0) + session.durationMin
-        );
-      } else {
-        deletedMins += session.durationMin;
-      }
-    }
-
-    const rows: {
-      subjectId: string;
-      name: string;
-      color: string;
-      minutes: number;
-      share: number;
-    }[] = state.subjects.map((subject) => {
-      const minutes = minsBySubject.get(subject.id) ?? 0;
-      return {
-        subjectId: subject.id,
-        name: subject.name,
-        color: subject.color,
-        minutes,
-        share:
-          totalNetMinutes > 0
-            ? Math.round((minutes / totalNetMinutes) * 100)
-            : 0,
-      };
-    });
-
-    if (deletedMins > 0) {
-      rows.push({
-        subjectId: "__deleted__",
-        name: "Matéria removida",
-        color: "#94A3B8",
-        minutes: deletedMins,
-        share:
-          totalNetMinutes > 0
-            ? Math.round((deletedMins / totalNetMinutes) * 100)
-            : 0,
-      });
-    }
-
-    return rows.sort((a, b) => b.minutes - a.minutes);
-  }, [state.studySessions, state.subjects, subjectMap, totalNetMinutes]);
-
-  // Per-subject question accuracy (collapsing deleted subjects into one bucket)
+  // 3B. Per-subject question accuracy (collapsing deleted subjects into one bucket)
   const subjectAccuracy = useMemo(() => {
     const agg = new Map<string, { correct: number; total: number }>();
     for (const log of state.questionLogs) {
@@ -501,20 +681,20 @@ export function PerformanceModule() {
       state.questionLogs
         .slice()
         .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 8),
+        .slice(0, 6),
     [state.questionLogs]
   );
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <section className="space-y-6" aria-label="Desempenho">
+      {/* Block 1: Header + 4 Compact KPI Cards */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
             Desempenho
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Planejado vs. realizado na semana, horas focadas e aproveitamento em
+            Equilíbrio entre matérias, constância mensal e aproveitamento em
             questões.
           </p>
         </div>
@@ -522,16 +702,16 @@ export function PerformanceModule() {
         <button
           type="button"
           onClick={() => setIsQuestionModalOpen(true)}
-          className="inline-flex items-center justify-center gap-2 self-start rounded-full bg-[#B8FF00] px-4 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] sm:self-auto"
+          className={`inline-flex items-center justify-center gap-2 self-start rounded-full px-4 py-2.5 text-sm font-semibold sm:self-auto ${PRIMARY_LIME_BUTTON_CLASS}`}
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>Registrar questões</span>
         </button>
       </div>
 
-      {/* 4 Frosted-Glass KPI Cards */}
+      {/* 4 Compact Frosted-Glass KPI Cards */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <GlassCard padding="md" className="flex flex-col justify-between gap-3">
+        <GlassCard padding="sm" className="flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Horas focadas (total)
@@ -542,20 +722,20 @@ export function PerformanceModule() {
             />
           </div>
           <div>
-            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               {formatMinutesAsHours(totalNetMinutes)}
             </p>
-            <p className="mt-1 tabular-nums text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 tabular-nums text-xs text-[var(--text-muted)]">
               {state.studySessions.length}{" "}
               {state.studySessions.length === 1 ? "sessão" : "sessões"}
             </p>
           </div>
         </GlassCard>
 
-        <GlassCard padding="md" className="flex flex-col justify-between gap-3">
+        <GlassCard padding="sm" className="flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
-              Taxa de conclusão semanal
+              Taxa de conclusão
             </span>
             <CheckCircle2
               className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
@@ -563,17 +743,17 @@ export function PerformanceModule() {
             />
           </div>
           <div>
-            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               {weeklyBlockStats.rate}%
             </p>
-            <p className="mt-1 tabular-nums text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 tabular-nums text-xs text-[var(--text-muted)]">
               {weeklyBlockStats.completedBlocks}/{weeklyBlockStats.totalBlocks}{" "}
               blocos da semana
             </p>
           </div>
         </GlassCard>
 
-        <GlassCard padding="md" className="flex flex-col justify-between gap-3">
+        <GlassCard padding="sm" className="flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Taxa de acerto
@@ -584,16 +764,16 @@ export function PerformanceModule() {
             />
           </div>
           <div>
-            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               {questionAccuracy.rate}%
             </p>
-            <p className="mt-1 tabular-nums text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 tabular-nums text-xs text-[var(--text-muted)]">
               {questionAccuracy.correct}/{questionAccuracy.total} questões
             </p>
           </div>
         </GlassCard>
 
-        <GlassCard padding="md" className="flex flex-col justify-between gap-3">
+        <GlassCard padding="sm" className="flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-[var(--text-secondary)]">
               Ofensiva atual
@@ -604,52 +784,289 @@ export function PerformanceModule() {
             />
           </div>
           <div>
-            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            <p className="tabular-nums font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
               {streakStats.currentStreak}{" "}
-              <span className="text-base font-medium text-[var(--text-secondary)]">
+              <span className="text-sm font-medium text-[var(--text-secondary)]">
                 {streakStats.currentStreak === 1 ? "dia" : "dias"}
               </span>
             </p>
-            <p className="mt-1 tabular-nums text-xs text-[var(--text-muted)]">
+            <p className="mt-0.5 tabular-nums text-xs text-[var(--text-muted)]">
               Recorde {streakStats.bestStreak}d
             </p>
           </div>
         </GlassCard>
       </div>
 
-      {/* Main Analytics Card: Planejado vs. Realizado por matéria */}
-      <GlassCard padding="md" className="space-y-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
-              Planejado vs. Realizado por matéria
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Comparativo semanal entre carga planejada e sessões registradas
-              nesta semana.
-            </p>
+      {/* Block 2: Visual Insights Grid (Radar Chart + Monthly Consistency) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Left: Gráfico Radar de Matérias */}
+        <GlassCard
+          padding="md"
+          className="flex flex-col space-y-4 lg:col-span-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                Equilíbrio por matéria
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {radarMode === "hours"
+                  ? "Proporção relativa de horas estudadas em cada disciplina."
+                  : "Índice combinado de tópicos dominados e acertos em questões."}
+              </p>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Modo do gráfico radar"
+              className="inline-flex shrink-0 items-center gap-1 self-start rounded-full border border-black/[0.08] bg-black/[0.03] p-1 dark:border-white/[0.08] dark:bg-white/[0.03]"
+            >
+              <button
+                type="button"
+                aria-pressed={radarMode === "hours"}
+                onClick={() => setRadarMode("hours")}
+                className={[
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  radarMode === "hours"
+                    ? ELEVATED_SELECTED_CLASS
+                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                ].join(" ")}
+              >
+                Horas estudadas
+              </button>
+              <button
+                type="button"
+                aria-pressed={radarMode === "mastery"}
+                onClick={() => setRadarMode("mastery")}
+                className={[
+                  "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  radarMode === "mastery"
+                    ? ELEVATED_SELECTED_CLASS
+                    : "border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+                ].join(" ")}
+              >
+                Domínio / Acertos
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs">
-            <div className="flex items-center gap-3 text-[var(--text-muted)]">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-2 w-4 rounded-full bg-slate-900/20 dark:bg-white/20"
-                  aria-hidden="true"
-                />
-                <span>Planejado</span>
+          <SubjectRadarChart
+            data={radarData}
+            emptyLabel="Cadastre suas disciplinas em Matérias para acompanhar o equilíbrio no radar."
+          />
+        </GlassCard>
+
+        {/* Right: Constância Mensal (com filtro de meses anteriores) */}
+        <GlassCard
+          padding="md"
+          className="flex flex-col justify-between space-y-4 lg:col-span-6"
+        >
+          <div className="space-y-3.5">
+            {/* Header + Month Selector */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                  Constância mensal
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  Intensidade diária de estudo por mês.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!isViewingCurrentMonth && (
+                  <button
+                    type="button"
+                    onClick={handleJumpCurrentMonth}
+                    className="rounded-full border border-black/[0.10] bg-black/[0.03] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.06] dark:border-white/[0.10] dark:bg-white/[0.05] dark:hover:bg-white/[0.10]"
+                  >
+                    Mês atual
+                  </button>
+                )}
+
+                <div className="inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/[0.03] p-1 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                  <button
+                    type="button"
+                    onClick={handlePrevMonth}
+                    aria-label="Mês anterior"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] dark:hover:bg-white/[0.08]"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                  </button>
+
+                  <span className="min-w-[116px] px-1.5 text-center text-xs font-semibold text-[var(--text-primary)]">
+                    {monthlyCalendar.monthTitle}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={handleNextMonth}
+                    disabled={isViewingCurrentMonth}
+                    aria-label="Próximo mês"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[var(--text-secondary)] transition-colors hover:bg-black/[0.06] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-white/[0.08]"
+                  >
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Summary Metrics Strip */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="cs-subcard inline-flex items-center gap-1.5 rounded-full px-3 py-1 tabular-nums text-[var(--text-secondary)]">
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  {monthlyCalendar.activeDaysCount}
+                </strong>
+                <span>
+                  {monthlyCalendar.activeDaysCount === 1
+                    ? "dia ativo no mês"
+                    : "dias ativos no mês"}
+                </span>
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-2 w-4 rounded-full bg-[var(--accent-lime-fill)]"
-                  aria-hidden="true"
-                />
-                <span>Realizado</span>
+
+              <span className="cs-subcard inline-flex items-center gap-1.5 rounded-full px-3 py-1 tabular-nums text-[var(--text-secondary)]">
+                <strong className="font-semibold text-[var(--text-primary)]">
+                  {formatMinutesAsHours(monthlyCalendar.totalMinutes)}
+                </strong>
+                <span>estudados no mês</span>
               </span>
             </div>
 
+            {/* 7-Column Mon..Sun Monthly Calendar Grid */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-7 gap-1.5 text-center">
+                {WEEKDAY_SHORT.map((dayLabel) => (
+                  <span
+                    key={dayLabel}
+                    className="text-[11px] font-medium text-[var(--text-muted)]"
+                  >
+                    {dayLabel}
+                  </span>
+                ))}
+              </div>
+
+              <div
+                role="group"
+                aria-label={`Calendário de constância de ${monthlyCalendar.monthTitle}`}
+                className="grid grid-cols-7 gap-1.5"
+              >
+                {Array.from({ length: monthlyCalendar.leadingEmptySlots }).map(
+                  (_, idx) => (
+                    <div
+                      key={`empty-${idx}`}
+                      aria-hidden="true"
+                      className="h-9 sm:h-10"
+                    />
+                  )
+                )}
+
+                {monthlyCalendar.days.map((cell) => {
+                  const isActive =
+                    hoveredDayKey === cell.dateKey ||
+                    selectedDayKey === cell.dateKey;
+
+                  return (
+                    <button
+                      key={cell.dateKey}
+                      type="button"
+                      onMouseEnter={() => setHoveredDayKey(cell.dateKey)}
+                      onMouseLeave={() => setHoveredDayKey(null)}
+                      onFocus={() => setHoveredDayKey(cell.dateKey)}
+                      onBlur={() => setHoveredDayKey(null)}
+                      onClick={() =>
+                        setSelectedDayKey((prev) =>
+                          prev === cell.dateKey ? null : cell.dateKey
+                        )
+                      }
+                      aria-pressed={selectedDayKey === cell.dateKey}
+                      aria-label={`${cell.formattedLabel}: ${
+                        cell.minutes > 0
+                          ? formatMinutesAsHours(cell.minutes)
+                          : "sem registros"
+                      }`}
+                      className={[
+                        "flex h-9 items-center justify-center rounded-xl text-xs tabular-nums transition-all duration-150 sm:h-10",
+                        INTENSITY_CLASSES[cell.level],
+                        cell.isFuture ? "opacity-35" : "",
+                        cell.isToday
+                          ? "ring-1 ring-slate-900/40 dark:ring-white/45"
+                          : "",
+                        isActive
+                          ? "scale-[1.04] ring-2 ring-slate-900/35 dark:ring-white/50"
+                          : "hover:opacity-90",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                    >
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Readout + Legend Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-3 text-xs dark:border-white/[0.07]">
+            <p className="tabular-nums text-[var(--text-secondary)]">
+              {activeCalendarDay ? (
+                <>
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {activeCalendarDay.formattedLabel}:
+                  </span>{" "}
+                  {activeCalendarDay.minutes > 0 ? (
+                    <span className="font-semibold text-[var(--accent-lime-text)]">
+                      {formatMinutesAsHours(activeCalendarDay.minutes)}
+                    </span>
+                  ) : (
+                    <span>sem registros</span>
+                  )}
+                </>
+              ) : (
+                <span>Passe o mouse ou toque em um dia para detalhar</span>
+              )}
+            </p>
+
+            <div
+              className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]"
+              aria-label="Legenda de intensidade"
+            >
+              <span>Menos</span>
+              <div className="flex items-center gap-1">
+                {LEGEND_SWATCH_CLASSES.map((cls, idx) => (
+                  <span
+                    key={idx}
+                    aria-hidden="true"
+                    className={`h-3 w-3 rounded-[4px] ${cls}`}
+                  />
+                ))}
+              </div>
+              <span>Mais</span>
+            </div>
+          </div>
+        </GlassCard>
+      </div>
+
+      {/* Block 3: Bottom Summary Grid (Planned vs Actual + Question Logs) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Left: Planejado vs. Realizado (semana) */}
+        <GlassCard
+          padding="md"
+          className="flex flex-col space-y-4 lg:col-span-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
+                Planejado vs. Realizado (semana)
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Blocos da grade semanal comparados às sessões registradas nesta
+                semana.
+              </p>
+            </div>
+
             {plannedVsActual.rows.length > 0 && (
-              <div className="cs-subcard inline-flex items-center gap-1.5 rounded-full px-3 py-1 tabular-nums">
+              <div className="cs-subcard inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs tabular-nums">
                 <span className="font-semibold text-[var(--text-primary)]">
                   {formatMinutesAsHours(plannedVsActual.totalActual)}
                 </span>
@@ -664,189 +1081,124 @@ export function PerformanceModule() {
               </div>
             )}
           </div>
-        </div>
 
-        {plannedVsActual.rows.length === 0 ? (
-          <div className="cs-subcard flex flex-col items-center justify-center rounded-2xl border-dashed px-4 py-10 text-center">
-            <Scale
-              className="mb-2 h-5 w-5 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-            <p className="text-sm font-medium text-[var(--text-primary)]">
-              Nenhuma matéria cadastrada ainda
-            </p>
-            <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
-              Cadastre suas disciplinas em Matérias e gere o cronograma para
-              acompanhar o equilíbrio semanal.
-            </p>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {plannedVsActual.rows.map((row) => {
-              const plannedWidth =
-                row.plannedMin > 0
-                  ? Math.max(4, (row.plannedMin / plannedVsActual.maxMinutes) * 100)
-                  : 0;
-              const actualWidth =
-                row.actualMin > 0
-                  ? Math.max(4, (row.actualMin / plannedVsActual.maxMinutes) * 100)
-                  : 0;
-              const reachedGoal = row.attainment >= 100;
-
-              return (
-                <li
-                  key={row.subjectId}
-                  className="cs-subcard space-y-2.5 rounded-2xl px-4 py-3.5"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: row.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-sm font-medium text-[var(--text-primary)]">
-                        {row.name}
-                      </span>
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                      <span className="text-xs text-[var(--text-secondary)]">
-                        <span className="font-semibold text-[var(--text-primary)]">
-                          {formatMinutesAsHours(row.actualMin)}
-                        </span>{" "}
-                        / {formatMinutesAsHours(row.plannedMin)}
-                      </span>
-                      <span
-                        className={[
-                          "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
-                          reachedGoal
-                            ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
-                            : "border-black/[0.08] text-[var(--text-secondary)] dark:border-white/[0.09]",
-                        ].join(" ")}
-                      >
-                        {row.attainment}%
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Dual horizontal comparison bars */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-16 shrink-0 text-[11px] text-[var(--text-muted)]">
-                        Planejado
-                      </span>
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06]">
-                        <div
-                          className="h-full rounded-full bg-slate-900/20 transition-[width] duration-500 ease-out dark:bg-white/20"
-                          style={{ width: `${plannedWidth}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-16 shrink-0 text-[11px] text-[var(--text-muted)]">
-                        Realizado
-                      </span>
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06]">
-                        <div
-                          className="h-full rounded-full transition-[width] duration-500 ease-out"
-                          style={{
-                            width: `${actualWidth}%`,
-                            backgroundColor: row.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </GlassCard>
-
-      {/* 2-Column Secondary Analytics */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Left: Distribuição acumulada por matéria */}
-        <GlassCard padding="md" className="flex flex-col space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
-                Distribuição acumulada por matéria
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Total histórico de horas líquidas e participação por disciplina.
-              </p>
-            </div>
-            <BarChart3
-              className="h-4 w-4 shrink-0 text-[var(--text-muted)]"
-              aria-hidden="true"
-            />
-          </div>
-
-          {totalNetMinutes === 0 ? (
+          {plannedVsActual.rows.length === 0 ? (
             <div className="cs-subcard flex flex-1 flex-col items-center justify-center rounded-2xl border-dashed px-4 py-10 text-center">
-              <Clock
+              <Scale
                 className="mb-2 h-5 w-5 text-[var(--text-muted)]"
                 aria-hidden="true"
               />
               <p className="text-sm font-medium text-[var(--text-primary)]">
-                Nenhuma hora líquida registrada ainda
+                Nenhuma matéria cadastrada ainda
               </p>
               <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
-                Conclua sessões no Estúdio ou marque blocos no Cronograma para
-                visualizar a distribuição acumulada.
+                Cadastre suas disciplinas em Matérias e gere o cronograma para
+                comparar planejado e realizado.
               </p>
             </div>
           ) : (
-            <ul className="space-y-3.5">
-              {subjectDistribution.map((row) => (
-                <li key={row.subjectId} className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: row.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate font-medium text-[var(--text-primary)]">
-                        {row.name}
-                      </span>
+            <ul className="space-y-3">
+              {plannedVsActual.rows.map((row) => {
+                const plannedWidth =
+                  row.plannedMin > 0
+                    ? Math.max(
+                        4,
+                        (row.plannedMin / plannedVsActual.maxMinutes) * 100
+                      )
+                    : 0;
+                const actualWidth =
+                  row.actualMin > 0
+                    ? Math.max(
+                        4,
+                        (row.actualMin / plannedVsActual.maxMinutes) * 100
+                      )
+                    : 0;
+                const reachedGoal = row.plannedMin > 0 && row.attainment >= 100;
+
+                return (
+                  <li
+                    key={row.subjectId}
+                    className="cs-subcard space-y-2 rounded-2xl px-3.5 py-3"
+                  >
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: row.color }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate text-sm font-medium text-[var(--text-primary)]">
+                          {row.name}
+                        </span>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2 tabular-nums">
+                        <span className="text-xs text-[var(--text-secondary)]">
+                          <strong className="font-semibold text-[var(--text-primary)]">
+                            {formatMinutesAsHours(row.actualMin)}
+                          </strong>{" "}
+                          / {formatMinutesAsHours(row.plannedMin)}
+                        </span>
+                        <span
+                          className={[
+                            "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+                            reachedGoal
+                              ? "border-[var(--accent-lime-border)] bg-[var(--accent-lime-soft)] text-[var(--accent-lime-text)]"
+                              : "border-black/[0.08] text-[var(--text-secondary)] dark:border-white/[0.09]",
+                          ].join(" ")}
+                        >
+                          {row.attainment}%
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2 tabular-nums">
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {formatMinutesAsHours(row.minutes)}
-                      </span>
-                      <span className="w-9 text-right text-xs text-[var(--text-muted)]">
-                        {row.share}%
-                      </span>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 text-[11px] text-[var(--text-muted)]">
+                          Planejado
+                        </span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06]">
+                          <div
+                            className="h-full rounded-full bg-slate-900/20 transition-[width] duration-500 ease-out dark:bg-white/20"
+                            style={{ width: `${plannedWidth}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 text-[11px] text-[var(--text-muted)]">
+                          Realizado
+                        </span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/[0.06]">
+                          <div
+                            className="h-full rounded-full transition-[width] duration-500 ease-out"
+                            style={{
+                              width: `${actualWidth}%`,
+                              backgroundColor: row.color,
+                            }}
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.07]">
-                    <div
-                      className="h-full rounded-full transition-[width] duration-500 ease-out"
-                      style={{
-                        width: `${row.minutes > 0 ? Math.max(3, row.share) : 0}%`,
-                        backgroundColor: row.color,
-                      }}
-                    />
-                  </div>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </GlassCard>
 
-        {/* Right: Simulados e questões por matéria */}
-        <GlassCard padding="md" className="flex flex-col space-y-4">
+        {/* Right: Questões e simulados */}
+        <GlassCard
+          padding="md"
+          className="flex flex-col space-y-4 lg:col-span-6"
+        >
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-semibold tracking-tight text-[var(--text-primary)]">
-                Simulados e questões por matéria
+                Questões e simulados
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
-                Aproveitamento consolidado e histórico recente de baterias.
+                Taxa de acerto por disciplina e registros recentes.
               </p>
             </div>
             <Target
@@ -865,13 +1217,13 @@ export function PerformanceModule() {
                 Nenhuma bateria de questões registrada
               </p>
               <p className="mt-1 max-w-xs text-xs text-[var(--text-secondary)]">
-                Salve seus acertos para acompanhar sua evolução e identificar
-                disciplinas prioritárias.
+                Salve seus acertos para acompanhar a evolução e alimentar o
+                radar de domínio.
               </p>
               <button
                 type="button"
                 onClick={() => setIsQuestionModalOpen(true)}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-black/[0.12] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-black/[0.04] dark:border-white/[0.14] dark:hover:bg-white/[0.08]"
+                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${ELEVATED_SELECTED_CLASS}`}
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Registrar primeira bateria</span>
@@ -880,7 +1232,7 @@ export function PerformanceModule() {
           ) : (
             <div className="space-y-5">
               {/* Per-subject accuracy bars */}
-              <ul className="space-y-3.5">
+              <ul className="space-y-3">
                 {subjectAccuracy.map((item) => (
                   <li key={item.subjectId} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-3 text-sm">
@@ -989,7 +1341,7 @@ export function PerformanceModule() {
         </GlassCard>
       </div>
 
-      {/* Quick Question / Mock Exam Logger Modal */}
+      {/* Block 4: Quick Question Log Modal */}
       <GlassModal
         open={isQuestionModalOpen}
         onClose={() => setIsQuestionModalOpen(false)}
@@ -1009,7 +1361,7 @@ export function PerformanceModule() {
               type="submit"
               form={QUESTION_FORM_ID}
               disabled={state.subjects.length === 0}
-              className="rounded-full bg-[#B8FF00] px-5 py-2 text-sm font-semibold text-[#09090B] shadow-none transition-colors hover:bg-[#c5ff29] disabled:cursor-not-allowed disabled:opacity-40"
+              className={`rounded-full px-5 py-2 text-sm font-semibold ${PRIMARY_LIME_BUTTON_CLASS}`}
             >
               Salvar registro
             </button>
@@ -1018,6 +1370,6 @@ export function PerformanceModule() {
       >
         <QuestionLogModalForm onClose={() => setIsQuestionModalOpen(false)} />
       </GlassModal>
-    </div>
+    </section>
   );
 }
